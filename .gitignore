@@ -1,0 +1,51 @@
+# Release artifacts and binaries
+*.apk
+*.apk.idsig
+*.aab
+*.dex
+*.so
+*.jar
+*.class
+*.zip
+
+# Signing material and secrets
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+local.properties
+.env
+
+# Runtime state, databases, logs
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+*.db
+*.log
+*.out
+*.err
+server/state/*
+!server/state/__init__.py
+!server/state/player.py
+!server/state/store.py
+
+# Generated game table exports
+analysis/
+build/
+build13/
+build13.ps1
+**/bd2bootdata/
+**/__pycache__/
+*.pyc
+.gradle/
+gradle-env/
+android-sdk/
+*.idsig
+
+# Screenshots / local captures
+*.png
+*.jpg
+*.jpeg
+!docs/images/*

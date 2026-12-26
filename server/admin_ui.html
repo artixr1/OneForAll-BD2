@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BD2 单机管理与运营控制台</title>
+<link rel="stylesheet" href="/admin/assets/admin.css">
+</head>
+<body>
+<div class="shell">
+  <!-- 顶部状态条 -->
+  <header class="topbar">
+    <div class="brand">
+      <h1>BD2 单机运营控制台</h1>
+      <span class="slot-pill" id="topSlotPill">加载中…</span>
+      <select id="targetUserSel" data-admin-only="1" onchange="setTargetUser(this.value)" title="切换当前管理的玩家账号视角" style="height:28px;font-size:12px;max-width:210px"></select>
+    </div>
+    <div class="kpis" id="topKpis">
+      <div class="kpi"><span>金币</span><b id="kGold">-</b></div>
+      <div class="kpi"><span>免费钻</span><b id="kDia">-</b></div>
+      <div class="kpi"><span>角色/服装</span><b id="kRoster">-</b></div>
+      <div class="kpi"><span>装备</span><b id="kEquip">-</b></div>
+      <div class="kpi"><span>未领邮件</span><b id="kMail">-</b></div>
+      <div class="kpi" data-admin-only="1"><span>生效卡池</span><b id="kBanner">-</b></div>
+      <div class="kpi" data-admin-only="1"><span>生效活动</span><b id="kEvent">-</b></div>
+    </div>
+    <div class="top-actions">
+      <a class="slot-pill" id="updateBadge" target="_blank" rel="noopener" style="display:none;background:#382a12;border-color:#b47818;color:#fcd34d;text-decoration:none;cursor:pointer"></a>
+      <span class="slot-pill" id="authUserPill" style="background:#16241b;border-color:#2b5438;color:#9de8b0">未登录</span>
+      <button class="sm lang-btn" id="btnToggleLang" onclick="toggleAdminLang()" title="Switch UI to English">EN</button>
+      <button class="sm" onclick="openChangePw()" title="修改当前登录密码">改密</button>
+      <button class="sm" onclick="doWebLogout()" title="退出登录并返回认证页">退出</button>
+      <button onclick="refreshAll()" title="重新拉取全部状态">刷新全部</button>
+    </div>
+  </header>
+
+  <!-- 左侧模块导航 -->
+  <aside class="sidebar">
+    <div class="nav-group" data-admin-only="1">总览</div>
+    <button class="nav-item active" data-tab="overview" data-admin-only="1" onclick="switchTab('overview')">
+      <span>总览看板</span><span class="nav-count">1屏</span>
+    </button>
+
+    <div class="nav-group">存档与玩家</div>
+    <button class="nav-item" data-tab="saves" data-admin-only="1" onclick="switchTab('saves')">
+      <span>存档槽位</span><span class="nav-count" id="navCntSlots">0</span>
+    </button>
+    <button class="nav-item" data-tab="users" data-admin-only="1" onclick="switchTab('users')">
+      <span>注册玩家</span><span class="nav-count" id="navCntUsers">0</span>
+    </button>
+    <button class="nav-item" data-tab="progression" data-admin-only="1" onclick="switchTab('progression')">
+      <span>满练度工坊</span><span class="nav-count" id="navCntProg">-</span>
+    </button>
+    <button class="nav-item" data-tab="mail" onclick="switchTab('mail')">
+      <span>邮件发放</span><span class="nav-count" id="navCntMails">0</span>
+    </button>
+
+    <div class="nav-group" data-admin-only="1">Live-Ops 运营</div>
+    <button class="nav-item" data-tab="gacha" data-admin-only="1" onclick="switchTab('gacha')">
+      <span>抽卡卡池</span><span class="nav-count" id="navCntGacha">0</span>
+    </button>
+    <button class="nav-item" data-tab="events" data-admin-only="1" onclick="switchTab('events')">
+      <span>限时活动</span><span class="nav-count" id="navCntEvents">0</span>
+    </button>
+    <button class="nav-item" data-tab="ops_misc" data-admin-only="1" onclick="switchTab('ops_misc')">
+      <span>通行证与公告</span><span class="nav-count" id="navCntPass">0</span>
+    </button>
+    <button class="nav-item" data-tab="unlocks" data-admin-only="1" onclick="switchTab('unlocks')">
+      <span>功能开放</span><span class="nav-count" id="navCntUnlocks">-</span>
+    </button>
+
+    <div class="nav-group" data-admin-only="1">调试</div>
+    <button class="nav-item" data-tab="cheats" data-admin-only="1" onclick="switchTab('cheats')">
+      <span>GM 调试作弊</span><span class="nav-count">8</span>
+    </button>
+    <button class="nav-item" data-tab="export" data-admin-only="1" onclick="switchTab('export')">
+      <span>基线与快照</span><span class="nav-count" id="navCntBaselines">0</span>
+    </button>
+
+    <div class="side-foot">
+      <div>Live-Ops 改动即时持久化到 <code>live_ops.json</code> 并在游戏请求时生效。</div>
+      <div style="margin-top:4px">邮件发放游戏内即时可领；切换存档槽位需<b>重启客户端</b>。</div>
+      <div class="muted" id="sideVerHint" style="margin-top:4px">当前版本：检测中…</div>
+      <div style="margin-top:6px;color:#fbbf24">免费开源严禁倒卖（付费购得请退款）· <a href="https://github.com/duanyunlun/bd2-selfhost/releases" target="_blank" rel="noopener" style="color:#fcd34d">官方仓库</a></div>
+    </div>
+  </aside>
+
+  <!-- 主工作区 -->
+  <main class="main">
+    <!-- 1. 总览看板（1080p 一屏总览全部核心模块） -->
+    <section class="view active" id="view-overview">
+      <div class="bento">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">当前激活存档</h2>
+            <button class="sm" onclick="switchTab('saves')">管理槽位 →</button>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">Owner / 店长名</div><div class="val" id="ovOwner">-</div></div>
+            <div class="stat-tile"><div class="lbl">所在包 / 操控模式</div><div class="val" id="ovPack">-</div></div>
+            <div class="stat-tile"><div class="lbl">金币 / 免费钻</div><div class="val" id="ovCur">-</div></div>
+            <div class="stat-tile"><div class="lbl">角色 · 服装 · 道具 · 装备</div><div class="val" id="ovAssets">-</div></div>
+          </div>
+          <div class="row" style="margin-top:auto">
+            <button class="sm" onclick="postAction('/admin/unlock_all',{},'已解锁全部内容包')">解锁全部包</button>
+            <button class="sm" onclick="switchTab('saves')">切换 / 重置档</button>
+          </div>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-head">
+            <h2 class="card-title">抽卡系统 (Live-Ops) · 生效卡池前瞻</h2>
+            <div class="row">
+              <div class="chips" id="ovGachaCatChips">
+                <span class="chip active" onclick="setGachaCat('ov','all',this)">全部</span>
+                <span class="chip" onclick="setGachaCat('ov','costume',this)">服装池</span>
+                <span class="chip" onclick="setGachaCat('ov','equip',this)">专武池</span>
+              </div>
+              <button class="sm primary" onclick="switchTab('gacha')">配置 <span id="ovGachaCatCnt">-</span> 卡池 →</button>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:8px;flex-shrink:0">
+            <label><input type="checkbox" id="ovGachaEn" onchange="quickSaveGacha()"> 启用抽卡</label>
+            <label>模式 <select id="ovGachaMode" onchange="quickSaveGacha()"><option value="table">table (真表+保底)</option><option value="fixed">fixed (固定角色)</option></select></label>
+            <label><input type="checkbox" id="ovGachaFree" onchange="quickSaveGacha()"> 免费抽</label>
+            <span class="muted" id="ovGachaMeta" style="margin-left:auto"></span>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr>
+                <th class="sortable" data-sort-table="ov_gacha" data-sort-key="id" onclick="toggleTableSort('ov_gacha','id')">GroupId<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_gacha" data-sort-key="name" onclick="toggleTableSort('ov_gacha','name')">卡池名称 / UP<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_gacha" data-sort-key="category" onclick="toggleTableSort('ov_gacha','category')">类别<span class="sort-ind">⇅</span></th>
+                <th>有效期至</th><th>状态</th><th class="act">快捷操作</th>
+              </tr></thead>
+              <tbody id="ovGachaRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">快捷邮件补给</h2>
+            <button class="sm" onclick="switchTab('mail')">全品类发邮件 →</button>
+          </div>
+          <div class="row" style="margin-bottom:6px">
+            <input id="ovDia" size="7" value="3000" title="免费钻数量">
+            <button class="sm primary" onclick="sendQuickMail(3,0,'ovDia','免费钻')">发免费钻</button>
+            <input id="ovGold" size="8" value="50000" title="金币数量">
+            <button class="sm primary" onclick="sendQuickMail(4,0,'ovGold','金币')">发金币</button>
+          </div>
+          <div class="row" style="margin-bottom:6px">
+            <input id="ovCat" size="7" value="500" title="天赋特效药数量">
+            <button class="sm" onclick="sendQuickMail(12,0,'ovCat','天赋特效药')">发特效药</button>
+            <input id="ovTicket" size="7" value="10" title="抽卡券数量">
+            <button class="sm" onclick="sendQuickMail(8,1000,'ovTicket','抽卡券')">发抽卡券</button>
+          </div>
+          <div class="muted" style="margin-top:auto">无需重启游戏，发送后直接在游戏内邮箱「全部领取」。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">限时活动排期摘要</h2>
+            <button class="sm" onclick="switchTab('events')">增删改活动 →</button>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr>
+                <th class="sortable" data-sort-table="ov_events" data-sort-key="id" onclick="toggleTableSort('ov_events','id')">Id<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_events" data-sort-key="category" onclick="toggleTableSort('ov_events','category')">类型<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_events" data-sort-key="name" onclick="toggleTableSort('ov_events','name')">活动名称<span class="sort-ind">⇅</span></th>
+                <th>状态</th><th class="act">操作</th>
+              </tr></thead>
+              <tbody id="ovEventRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">通行证 · 公告 · 全局开关</h2>
+            <button class="sm" onclick="switchTab('ops_misc')">进入设置 →</button>
+          </div>
+          <div class="stat-grid" style="margin-bottom:6px">
+            <div class="stat-tile"><div class="lbl">激活通行证 / 免扣费</div><div class="val" id="ovPassStat">-</div></div>
+            <div class="stat-tile"><div class="lbl">公告模式 / 条目数</div><div class="val" id="ovNoticeStat">-</div></div>
+          </div>
+          <div class="row" style="margin-bottom:6px">
+            <label>全内容包 <select id="ovUnlockAll" onchange="quickSaveOverrides()"><option value="default">跟随server.json</option><option value="true">全解锁</option><option value="false">按剧情</option></select></label>
+            <label><input type="checkbox" id="ovShopFree" onchange="quickSaveOverrides()"> 商店0元购</label>
+          </div>
+          <div class="muted" id="ovNoticePreview" style="margin-top:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">-</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 存档槽位管理 -->
+    <section class="view" id="view-saves">
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head">
+          <div class="row">
+            <h2 class="card-title">多存档槽位管理</h2>
+            <span id="reset-result" class="muted" role="status"></span>
+          </div>
+          <div class="row">
+            <input id="newSlotName" placeholder="新空白存档名称，例如：重走剧情测试档" style="width:220px">
+            <button onclick="createSlot(false)">新建空白档</button>
+            <button class="primary" onclick="createSlot(true)">新建并切换</button>
+            <button onclick="postAction('/admin/unlock_all',{},'已解锁全部内容包')">解锁全部包</button>
+            <button class="danger" id="reset-save" onclick="resetSave()">重置当前存档</button>
+            <button onclick="loadSlots()">刷新</button>
+          </div>
+        </div>
+        <div class="scroll-box">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" data-sort-table="slots" data-sort-key="id" onclick="toggleTableSort('slots','id')">#<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="slots" data-sort-key="category" onclick="toggleTableSort('slots','category')">类别<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="slots" data-sort-key="name" onclick="toggleTableSort('slots','name')">槽位名称与状态<span class="sort-ind">⇅</span></th>
+                <th>Owner / Pack</th><th class="num">角色/服装</th><th class="num">道具</th><th class="num">金币 / 免费钻</th><th class="act">操作</th>
+              </tr>
+            </thead>
+            <tbody id="slotsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2.5 注册玩家与多人进度管理（仅 Admin 可见） -->
+    <section class="view" id="view-users">
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head">
+          <div class="row">
+            <h2 class="card-title">注册玩家账号与联机进度一览</h2>
+            <span class="badge" id="usersCountBadge">0 个账号</span>
+          </div>
+          <div class="row">
+            <button class="sm" onclick="loadUsers()">刷新列表</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.55);padding:8px 10px;border-radius:8px;border:1px solid var(--line)">
+          <span class="muted" style="font-size:12px">新建账号：</span>
+          <input id="newUserName" placeholder="用户名 (3~32位英文/数字)" style="width:170px">
+          <input id="newUserDisplay" placeholder="游戏昵称 (可选)" style="width:130px">
+          <input id="newUserPass" type="password" placeholder="密码 (至少4位)" style="width:130px">
+          <select id="newUserRole" style="width:105px">
+            <option value="player">普通玩家</option>
+            <option value="admin">管理员</option>
+          </select>
+          <button class="sm primary" onclick="adminCreateUser()">新建账号</button>
+        </div>
+        <div class="scroll-box">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" data-sort-table="users" data-sort-key="id" onclick="toggleTableSort('users','id')">ID<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="users" data-sort-key="name" onclick="toggleTableSort('users','name')">用户名 / 角色名<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="users" data-sort-key="category" onclick="toggleTableSort('users','category')">权限<span class="sort-ind">⇅</span></th>
+                <th>OwnerIndex / 档号</th>
+                <th class="num">主线包</th><th class="num">角色 / 服装</th><th class="num">金币 / 钻石</th>
+                <th>最近登录</th><th class="act">管理操作</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 全品类邮件发放 -->
+    <section class="view" id="view-mail">
+      <div class="split-2 split-65-35">
+        <div class="card">
+          <div class="card-head" style="margin-bottom:6px">
+            <h2 class="card-title">全品类邮件发放（游戏内邮箱即时领取，无需重启）</h2>
+            <div class="row">
+              <span class="muted" id="mailResultCount">-</span>
+              <button class="sm" onclick="reloadMailCategory()">刷新当前分类</button>
+            </div>
+          </div>
+          <div class="chips" id="mailCatTabs" style="margin-bottom:8px;flex-shrink:0"></div>
+          <div class="row" style="margin-bottom:8px;flex-shrink:0;justify-content:space-between">
+            <div class="row">
+              <select id="mailSubFilter" onchange="renderMailCatalog()"><option value="all">全部子分类</option></select>
+              <select id="mailGradeFilter" onchange="renderMailCatalog()">
+                <option value="0">全部品质</option>
+                <option value="5">★5 / UR+</option>
+                <option value="4">★4 / UR</option>
+                <option value="3">★3 / SR</option>
+                <option value="2">★2 / R</option>
+                <option value="1">★1 / N</option>
+              </select>
+              <label id="mailUnownedWrap"><input type="checkbox" id="mailOnlyUnowned" onchange="renderMailCatalog()"> 仅未拥有</label>
+            </div>
+            <input id="mailQ" placeholder="搜名称 / 角色 / 说明 / Type / Id" style="width:240px" oninput="scheduleMailRender()">
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort-table="mail" data-sort-key="category" onclick="toggleTableSort('mail','category')">子分类 / 品质<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="mail" data-sort-key="name" onclick="toggleTableSort('mail','name')">名称 · 说明 / 持有状态<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="mail" data-sort-key="id" onclick="toggleTableSort('mail','id')">Type / Id<span class="sort-ind">⇅</span></th>
+                  <th>数量</th><th class="act">操作</th>
+                </tr>
+              </thead>
+              <tbody id="mailCatalogBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;min-height:0">
+          <div class="card" style="flex:1;min-height:0">
+            <div class="card-head">
+              <div class="row">
+                <h2 class="card-title">待发邮件清单（多附件打包）</h2>
+                <span class="badge" id="mailCartCount">0 项</span>
+              </div>
+              <button class="sm" onclick="clearMailCart()">清空</button>
+            </div>
+            <div class="row" style="margin-bottom:6px;flex-shrink:0">
+              <input id="cartTitle" placeholder="邮件标题（留空自动生成）" style="flex:1;min-width:140px">
+              <input id="cartMsg" placeholder="正文备注（可选）" style="flex:1;min-width:120px">
+            </div>
+            <div class="scroll-box" style="margin-bottom:8px">
+              <table>
+                <thead><tr><th>附件名称</th><th>Type:Id</th><th>数量</th><th class="act">删</th></tr></thead>
+                <tbody id="mailCartBody"></tbody>
+              </table>
+            </div>
+            <div class="row" style="justify-content:space-between;flex-shrink:0">
+              <span class="muted">支持任意道具/服装/武器/货币混发一封</span>
+              <button class="primary" id="btnSendCart" onclick="sendCartMail()">一键投递本封邮件</button>
+            </div>
+          </div>
+
+          <div class="card" style="flex-shrink:0">
+            <div class="card-head" style="margin-bottom:6px">
+              <h2 class="card-title">常用补给快捷直达</h2>
+              <span class="muted">一键发邮</span>
+            </div>
+            <div class="row" style="gap:6px">
+              <button class="sm primary" onclick="sendPresetMail([{Type:3,Id:0,Count:3000}],'补给：免费钻石 x3000')">免费钻 +3000</button>
+              <button class="sm primary" onclick="sendPresetMail([{Type:4,Id:0,Count:50000}],'补给：金币 x50000')">金币 +50000</button>
+              <button class="sm" onclick="sendPresetMail([{Type:12,Id:0,Count:500}],'补给：天赋神药 x500')">天赋神药 +500</button>
+              <button class="sm" onclick="sendPresetMail([{Type:8,Id:1000,Count:50}],'补给：抽抽乐券 x50')">抽卡券 +50</button>
+              <button class="sm" onclick="sendPresetMail([{Type:22,Id:0,Count:200}],'补给：希望粉末 x200')">希望粉末 +200</button>
+              <button class="sm" onclick="sendPresetMail([{Type:21,Id:0,Count:100}],'补给：米饭 x100')">米饭 +100</button>
+            </div>
+          </div>
+
+          <details class="fold">
+            <summary>手动高级自定义邮件（原始 Type / Id / Count）</summary>
+            <div class="fold-body row">
+              <input id="mTitle" placeholder="邮件标题（可选）" style="width:100%">
+              <input id="mType" placeholder="Type" size="5" value="8">
+              <input id="mId" placeholder="Id" size="7" value="1000">
+              <input id="mCount" placeholder="Count" size="6" value="10">
+              <button class="primary" onclick="sendCustomMail()">发送</button>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 抽卡卡池（Live-Ops · 服装池/专武池分类） -->
+    <section class="view" id="view-gacha">
+      <div class="card" style="flex-shrink:0">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <b style="color:#9fd0ff">全局抽卡控制</b>
+            <label><input type="checkbox" id="opGachaEn"> 启用抽卡</label>
+            <label>模式 <select id="opGachaMode"><option value="table">table（真表+保底）</option><option value="fixed">fixed（固定角色）</option></select></label>
+            <label><input type="checkbox" id="opGachaFree"> 免费抽（不扣钻券）</label>
+            <label>5★/UR倍率 <input id="opGachaMult" size="5" value="1.0"></label>
+            <label>fixed角色Id <input id="opGachaFixedCid" size="6" value="6090"></label>
+          </div>
+          <div class="row">
+            <button class="sm" onclick="syncOpsTemplates()" title="从最新官方模板同步卡池排期/活动/EventHub/通行证/公告，保留你的免费抽与全局开关">同步官方模板</button>
+            <button class="primary" onclick="saveGachaConfig()">保存全局抽卡设置</button>
+          </div>
+        </div>
+        <div class="sub" style="margin-top:6px;color:#fbbf24">提示：修改卡池排期（上架/下架/停用/延期）后需重新登录游戏（或重启客户端）生效；已轮换下架的旧卡池可能无横幅图或文案被官服复用，如需特定服装建议直接用「邮件发放」。</div>
+      </div>
+
+      <div class="split-2 split-52-48">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">已上架卡池排期</h2>
+            <div class="row">
+              <div class="chips" id="gbCatChips">
+                <span class="chip active" onclick="setGachaCat('gb','all',this)">全部</span>
+                <span class="chip" onclick="setGachaCat('gb','costume',this)">服装池</span>
+                <span class="chip" onclick="setGachaCat('gb','equip',this)">专武池</span>
+              </div>
+              <select id="gbFilter" onchange="renderGachaBanners()">
+                <option value="all">全部状态</option>
+                <option value="active">仅生效</option>
+                <option value="off">停用/过期</option>
+              </select>
+              <input id="gbQ" placeholder="搜名称/Id" size="11" oninput="renderGachaBanners()">
+            </div>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr>
+                <th class="sortable" data-sort-table="gacha_banners" data-sort-key="id" onclick="toggleTableSort('gacha_banners','id')">Group<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_banners" data-sort-key="category" onclick="toggleTableSort('gacha_banners','category')">类别<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_banners" data-sort-key="name" onclick="toggleTableSort('gacha_banners','name')">名称 / UP<span class="sort-ind">⇅</span></th>
+                <th>结束时间</th><th>状态</th><th class="act">操作</th>
+              </tr></thead>
+              <tbody id="gachaBannersBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">官方卡池目录 (<span id="gcCatCnt">-</span> 池)</h2>
+            <div class="row">
+              <div class="chips" id="gcCatChips">
+                <span class="chip active" onclick="setGachaCat('gc','all',this)">全部</span>
+                <span class="chip" onclick="setGachaCat('gc','costume',this)">服装池</span>
+                <span class="chip" onclick="setGachaCat('gc','equip',this)">专武池</span>
+              </div>
+              <label>天数 <input id="gDays" size="3" value="90"></label>
+              <label><input type="checkbox" id="gFreeBonus"> 首日免费</label>
+              <label title="隐藏已被官服替换为 dummy 紫红占位图的归档旧池"><input type="checkbox" id="gcOnlyRealArt" checked onchange="renderGachaCatalog()"> 仅看有横幅图</label>
+              <input id="gq" placeholder="搜角色/武器/GroupId" size="14" oninput="renderGachaCatalog()">
+            </div>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr>
+                <th class="sortable" data-sort-table="gacha_catalog" data-sort-key="id" onclick="toggleTableSort('gacha_catalog','id')">Group<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_catalog" data-sort-key="name" onclick="toggleTableSort('gacha_catalog','name')">名称 / UP 物品<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_catalog" data-sort-key="category" onclick="toggleTableSort('gacha_catalog','category')">类别<span class="sort-ind">⇅</span></th>
+                <th class="act">上架</th>
+              </tr></thead>
+              <tbody id="gachaCatalogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>
+          <span>当前激活档 · 抽卡点数与大小保底状态调优</span>
+          <span class="muted" id="gachaStateBrief"></span>
+        </summary>
+        <div class="fold-body row" style="justify-content:space-between">
+          <div id="gachaState" class="muted" style="max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">-</div>
+          <div class="row">
+            <input id="setPtGid" placeholder="GroupId" size="7">
+            <input id="setPtVal" placeholder="Point" size="6" value="200">
+            <button onclick="setGachaPoints()">设点数</button>
+            <button onclick="resetGachaState('reset_pity')">清空保底</button>
+            <button class="danger" onclick="resetGachaState('clear_all')">清空抽卡记录</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5. 限时活动（完整增删改 + 单功能排期 & EventHub） -->
+    <section class="view" id="view-events">
+      <div class="card" style="flex-shrink:0">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <b style="color:#9fd0ff">活动体系管理</b>
+            <div class="chips" id="evSubTabs">
+              <span class="chip active" onclick="switchEventSub('schedule',this)">单功能活动排期 (EventSchedule)</span>
+              <span class="chip" onclick="switchEventSub('hub',this)">赛季大活动中心 (EventHub · <span id="evHubCatCnt">-</span>套)</span>
+            </div>
+          </div>
+          <div class="row">
+            <span class="muted" id="evSubHint">按官方 Define_EventType (0~25) 与 PackEventHubTable 管理活动全周期（新增/编辑/启停/延期/删除）</span>
+            <button class="sm" onclick="syncOpsTemplates()" title="从最新官方模板同步卡池排期/活动/EventHub/通行证/公告，保留你的个性化开关">同步官方模板</button>
+          </div>
+        </div>
+        <div class="sub" style="margin-top:6px;color:#fbbf24">提示：修改活动或 EventHub 排期后需重新登录游戏生效。</div>
+      </div>
+
+      <!-- 5A. 单功能活动排期 -->
+      <div class="subview active" id="evSub-schedule">
+        <div class="split-2 split-56-44">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">当前活动排期列表</h2>
+              <div class="row">
+                <button class="sm primary" onclick="openNewEventForm()">+ 新建活动</button>
+                <select id="evTypeFilter" onchange="renderEvents()"><option value="all">全部类型</option></select>
+                <select id="evFilter" onchange="renderEvents()">
+                  <option value="all">全部状态</option>
+                  <option value="active">仅生效</option>
+                  <option value="off">停用/过期</option>
+                </select>
+                <input id="evListQ" placeholder="搜活动名/Id/EventId" size="14" oninput="renderEvents()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="events" data-sort-key="id" onclick="toggleTableSort('events','id')">Id<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="events" data-sort-key="category" onclick="toggleTableSort('events','category')">类型<span class="sort-ind">⇅</span></th>
+                  <th>EventId(Sub)</th>
+                  <th class="sortable" data-sort-table="events" data-sort-key="name" onclick="toggleTableSort('events','name')">活动名称<span class="sort-ind">⇅</span></th>
+                  <th>结束时间</th><th>状态</th><th class="act">操作</th>
+                </tr></thead>
+                <tbody id="eventListBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">官方活动定义目录 (全子表聚合)</h2>
+              <div class="row">
+                <select id="evDefTypeFilter" onchange="renderEventDefs()"><option value="all">全部类型</option></select>
+                <input id="eq" placeholder="搜名称 / EventId" size="14" oninput="renderEventDefs()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="event_defs" data-sort-key="category" onclick="toggleTableSort('event_defs','category')">类型<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="event_defs" data-sort-key="id" onclick="toggleTableSort('event_defs','id')">EventId<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="event_defs" data-sort-key="name" onclick="toggleTableSort('event_defs','name')">活动定义名称<span class="sort-ind">⇅</span></th>
+                  <th class="act">加入排期</th>
+                </tr></thead>
+                <tbody id="eventDefsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <details class="fold" id="foldEvForm">
+          <summary>
+            <span id="evFormTitle">新建活动排期（点击表格「编辑」可修改已有活动）</span>
+            <span class="muted" id="evFormEditing"></span>
+          </summary>
+          <div class="fold-body" style="display:flex;flex-direction:column;gap:8px">
+            <input type="hidden" id="evOrigId" value="">
+            <div class="row">
+              <label>排期Id <input id="evId" placeholder="留空自动分配" size="11"></label>
+              <label>活动类型 <select id="evType"></select></label>
+              <label>EventId <input id="evEventId" placeholder="对应子表Id" size="9"></label>
+              <label>SubId <input id="evSubId" value="0" size="6"></label>
+              <label><input type="checkbox" id="evActive" checked> 启用 (IsActive)</label>
+            </div>
+            <div class="row" style="justify-content:space-between">
+              <div class="row">
+                <label>开始 <input type="datetime-local" id="evStartDt"></label>
+                <label>结束 <input type="datetime-local" id="evEndDt"></label>
+                <button class="sm" type="button" onclick="presetEvRange(7)">今天起 7 天</button>
+                <button class="sm" type="button" onclick="presetEvRange(30)">今天起 30 天</button>
+                <button class="sm" type="button" onclick="presetEvRange(3650)">常驻 10 年</button>
+              </div>
+              <div class="row">
+                <button type="button" onclick="openNewEventForm()">重置为新建</button>
+                <button type="button" class="primary" onclick="saveEventForm()">保存活动排期</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- 5B. 赛季大活动中心 EventHub -->
+      <div class="subview" id="evSub-hub">
+        <div class="split-2 split-52-48">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">当前大活动中心 (EventHubInfo)</h2>
+              <div class="row">
+                <button class="sm primary" onclick="openNewHubForm()">+ 新建 Hub</button>
+                <input id="hubListQ" placeholder="搜 Hub 名称 / Uid / HubId" size="16" oninput="renderHubs()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="hubs" data-sort-key="id" onclick="toggleTableSort('hubs','id')">Uid<span class="sort-ind">⇅</span></th>
+                  <th>HubId</th>
+                  <th class="sortable" data-sort-table="hubs" data-sort-key="name" onclick="toggleTableSort('hubs','name')">大活动中心名称<span class="sort-ind">⇅</span></th>
+                  <th>结束时间</th><th>槽位</th>
+                  <th class="sortable" data-sort-table="hubs" data-sort-key="category" onclick="toggleTableSort('hubs','category')">状态<span class="sort-ind">⇅</span></th>
+                  <th class="act">操作</th>
+                </tr></thead>
+                <tbody id="hubListBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">官方 EventHub 目录 (PackEventHubTable)</h2>
+              <div class="row">
+                <input id="hq" placeholder="搜名称 / HubId / 槽位内容" size="18" oninput="renderHubCatalog()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="hub_catalog" data-sort-key="id" onclick="toggleTableSort('hub_catalog','id')">HubId<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="hub_catalog" data-sort-key="name" onclick="toggleTableSort('hub_catalog','name')">活动中心名称 · 包含玩法槽位<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="hub_catalog" data-sort-key="category" onclick="toggleTableSort('hub_catalog','category')">Pack<span class="sort-ind">⇅</span></th>
+                  <th class="act">加入排期</th>
+                </tr></thead>
+                <tbody id="hubCatalogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <details class="fold" id="foldHubForm">
+          <summary>
+            <span id="hubFormTitle">新建 / 编辑大活动中心排期 (EventHubDBInfo)</span>
+            <span class="muted" id="hubFormEditing"></span>
+          </summary>
+          <div class="fold-body" style="display:flex;flex-direction:column;gap:8px">
+            <input type="hidden" id="hubOrigUid" value="">
+            <div class="row">
+              <label>Uid <input id="hubUid" placeholder="留空自动分配" size="11"></label>
+              <label>HubId <input id="hubId" placeholder="PackEventHubTable.Id" size="12"></label>
+              <label>开始 <input type="datetime-local" id="hubStartDt"></label>
+              <label>玩法截止 <input type="datetime-local" id="hubPlayEndDt"></label>
+              <label>展示结束 <input type="datetime-local" id="hubEndDt"></label>
+              <label><input type="checkbox" id="hubActive" checked> 启用</label>
+            </div>
+            <div class="row" style="align-items:flex-end;justify-content:space-between">
+              <label style="flex:1;align-items:flex-start;flex-direction:column">
+                <span class="muted">SettingInfo (JSON: 绑定子活动槽位 <code>[{"Slot":1,"HubContentType":2,"EventUid":[1778]}]</code>)</span>
+                <textarea id="hubSettings" rows="2" style="width:100%">[]</textarea>
+              </label>
+              <div class="row">
+                <button type="button" onclick="presetHubRange(30)">今天起 30 天</button>
+                <button type="button" onclick="openNewHubForm()">重置为新建</button>
+                <button type="button" class="primary" onclick="saveHubForm()">保存 EventHub</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 6. 通行证、公告与全局开关 -->
+    <section class="view" id="view-ops_misc">
+      <div class="split-2 split-50-50">
+        <div style="display:flex;flex-direction:column;gap:10px;min-height:0">
+          <div class="card" style="flex-shrink:0">
+            <div class="card-head"><h2 class="card-title">全局运行覆盖开关</h2></div>
+            <div class="row" style="justify-content:space-between">
+              <div class="row">
+                <label>全内容解锁 <select id="opUnlockAll"><option value="default">跟随 server.json</option><option value="true">强制全解锁</option><option value="false">按剧情解锁</option></select></label>
+                <label><input type="checkbox" id="opShopFree"> 村镇商店 0 元购</label>
+              </div>
+              <button class="primary" onclick="saveOverrides()">保存开关</button>
+            </div>
+          </div>
+
+          <div class="card" style="flex:1;min-height:0">
+            <div class="card-head">
+              <h2 class="card-title">通行证激活配置 (PassInfo)</h2>
+              <div class="row">
+                <label><input type="checkbox" id="opPassFree"> PassBuy 免扣费</label>
+                <label><input type="checkbox" id="passOnlyActive" onchange="renderPassCatalog()"> 仅看已启用</label>
+                <input id="pq" placeholder="搜通行证名/Id" size="13" oninput="renderPassCatalog()">
+                <button class="primary sm" onclick="savePassConfig()">保存勾选</button>
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr>
+                  <th style="width:32px">启用</th>
+                  <th class="sortable" data-sort-table="passes" data-sort-key="id" onclick="toggleTableSort('passes','id')">Id<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="passes" data-sort-key="name" onclick="toggleTableSort('passes','name')">通行证名称<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="passes" data-sort-key="category" onclick="toggleTableSort('passes','category')">PassType<span class="sort-ind">⇅</span></th>
+                </tr></thead>
+                <tbody id="passCatalogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">游戏公告管理 (NoticeInfo)</h2>
+            <div class="row">
+              <select id="opNoticeMode">
+                <option value="template">官方模板 (template)</option>
+                <option value="custom">自定义列表 (custom)</option>
+                <option value="empty">关闭显示 (empty)</option>
+              </select>
+              <button class="primary sm" onclick="saveNoticeMode()">切换模式</button>
+            </div>
+          </div>
+          <details class="fold" open style="margin-bottom:8px">
+            <summary>新增自定义公告（切换为 custom 模式时下发）</summary>
+            <div class="fold-body row">
+              <input id="nTitle" placeholder="公告标题" style="flex:1;min-width:140px">
+              <input id="nBody" placeholder="正文内容" style="flex:2;min-width:180px">
+              <label><input type="checkbox" id="nPin"> 置顶</label>
+              <button class="primary sm" onclick="addNotice()">新增</button>
+            </div>
+          </details>
+          <div class="scroll-box">
+            <table>
+              <thead><tr>
+                <th class="sortable" data-sort-table="notices" data-sort-key="id" onclick="toggleTableSort('notices','id')">Id<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="notices" data-sort-key="name" onclick="toggleTableSort('notices','name')">标题<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="notices" data-sort-key="category" onclick="toggleTableSort('notices','category')">置顶<span class="sort-ind">⇅</span></th>
+                <th class="act">操作</th>
+              </tr></thead>
+              <tbody id="noticeListBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. 功能开放节点控制 (ContentOpenTable + Type=19) -->
+    <section class="view" id="view-unlocks">
+      <div class="card" style="flex-shrink:0">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <div class="row">
+            <b style="color:#9fd0ff">全局 Live-Ops 门禁策略</b>
+            <label><input type="checkbox" id="opUnlockAllFeatures" onchange="saveUnlockGlobalFlag()"> 全局开放全部常驻功能节点（覆盖所有存档，免通剧情）</label>
+            <span class="muted" id="unlockStats">-</span>
+          </div>
+          <div class="row">
+            <label>月卡天数 <input id="unlockDays" size="4" value="365"></label>
+            <button class="sm" onclick="loadUnlocks()">刷新状态</button>
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <label>批量预设作用方式
+              <select id="unlockPresetMode">
+                <option value="mail">当前档 · 发邮即时解锁（无需重启）</option>
+                <option value="account">当前档 · 直写存档（需重登）</option>
+                <option value="global">全局 Live-Ops 覆盖（不改存档）</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="sm primary" onclick="applyUnlockPreset('core_ui')">核心功能全开(抽卡/活动/商店/小屋/公会等)</button>
+            <button class="sm" onclick="applyUnlockPreset('all_packs')">全部内容包+狩猎场</button>
+            <button class="sm" onclick="applyUnlockPreset('all_monthly')">全部月卡签到</button>
+            <button class="sm danger" onclick="applyUnlockPreset('reset_story')">重置/按剧情解锁</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head" style="margin-bottom:6px">
+          <div class="row">
+            <h2 class="card-title">功能开放节点目录 (<span id="unlockCatCnt">-</span> 门禁 · ContentOpenTable)</h2>
+            <div class="chips" id="unlockCatChips">
+              <span class="chip active" onclick="setUnlockCat('all',this)">全部</span>
+              <span class="chip" onclick="setUnlockCat('core_ui',this)">核心功能 UI</span>
+              <span class="chip" onclick="setUnlockCat('pack',this)">内容包 Pack</span>
+              <span class="chip" onclick="setUnlockCat('hunting',this)">狩猎场</span>
+              <span class="chip" onclick="setUnlockCat('monthly',this)">月卡与高级签到</span>
+            </div>
+          </div>
+          <div class="row">
+            <select id="unlockStateFilter" onchange="renderUnlocks()">
+              <option value="all">全部状态</option>
+              <option value="open">仅已生效</option>
+              <option value="locked">仅未解锁</option>
+              <option value="override">仅全局强开/强锁</option>
+            </select>
+            <input id="uq" placeholder="搜功能名 / TicketId / 解锁条件" style="width:210px" oninput="renderUnlocks()">
+          </div>
+        </div>
+        <div class="scroll-box">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" data-sort-table="unlocks" data-sort-key="category" onclick="toggleTableSort('unlocks','category')">分类<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="unlocks" data-sort-key="name" onclick="toggleTableSort('unlocks','name')">功能节点 · 原剧情解锁条件<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="unlocks" data-sort-key="id" onclick="toggleTableSort('unlocks','id')">TicketId (Type=19)<span class="sort-ind">⇅</span></th>
+                <th>当前生效状态</th><th class="act">当前档操作 / 全局策略</th>
+              </tr>
+            </thead>
+            <tbody id="unlocksBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-progression" data-admin-only="1">
+      <div class="card prog-toolbar">
+        <div class="card-head">
+          <h2 class="card-title">满练度工坊（逐模块练度与进度直通）</h2>
+          <span class="badge" id="progTargetHint">正在确认目标存档…</span>
+        </div>
+        <div class="row prog-actions">
+          <label><input type="checkbox" id="progAutoBackup" checked>执行前自动创建基线快照</label>
+          <button id="progRefresh" onclick="loadProgression()">刷新进度</button>
+          <button onclick="selectDefaultProgressionPreset()">全选默认实用项</button>
+          <button class="primary" data-prog-run disabled onclick="applySelectedProgression()">一键执行已勾选模块</button>
+        </div>
+        <div class="muted">请先退出游戏，完成后重登或重启客户端生效。模块勾选仅控制批量执行；独立执行只应用本卡选项。重复执行只补齐缺失进度。</div>
+      </div>
+      <form class="scroll-box prog-grid" id="progModules" onsubmit="return false">
+        <div class="card" data-prog="roster">
+          <div class="card-head">
+            <label class="card-title"><input type="checkbox" data-prog-module checked>全角色满练度</label>
+            <span class="badge" data-prog-badge>—</span>
+            <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('roster')">独立执行</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" name="chars" checked>补齐 <span data-prog-total="chars">—</span> 名角色</label>
+            <label><input type="checkbox" name="level_star" checked>满星满级</label>
+            <label><input type="checkbox" name="talent" checked>满天赋</label>
+            <label><input type="checkbox" name="solidarity" checked>满羁绊 Lv.10</label>
+            <label><input type="checkbox" name="awake_imprint" checked>全觉醒与三槽刻印 Lv.10</label>
+            <label><input type="checkbox" name="costumes" checked><span data-prog-total="costumes">—</span> 件服装 +5</label>
+            <label><input type="checkbox" name="potential" checked><span data-prog-total="potential">—</span> 个潜能节点</label>
+            <label><input type="checkbox" name="prestige_skins" checked><span data-prog-total="prestige_skins">—</span> 款至臻皮肤与配套大厅</label>
+            <label><input type="checkbox" name="exclusive_equips" checked><span data-prog-total="exclusive_equips">—</span> 件专属 UR IV +9 / SSS</label>
+          </div>
+          <div class="muted prog-stats"></div>
+        </div>
+        <div class="card" data-prog="currencies">
+          <div class="card-head">
+            <label class="card-title"><input type="checkbox" data-prog-module checked>全货币体力</label>
+            <span class="badge" data-prog-badge>—</span>
+            <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('currencies')">独立执行</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" name="core" checked>核心货币</label>
+            <label><input type="checkbox" name="ap" checked>体力与挑战次数</label>
+            <label><input type="checkbox" name="coin" checked>玩法代币与生活货币</label>
+            <label>保底档位 <select name="preset" id="progCurPreset"><option value="standard">标准保底</option><option value="rich">奢华保底</option></select></label>
+          </div>
+          <div class="muted">覆盖 <span data-prog-total="currencies_total">—</span> 种货币、体力与代币。余额高于保底值时保留原值，不重复累加。</div>
+          <div class="muted prog-stats"></div>
+        </div>
+        <div class="card" data-prog="items">
+          <div class="card-head">
+            <label class="card-title"><input type="checkbox" data-prog-module checked>全实用道具</label>
+            <span class="badge" data-prog-badge>—</span>
+            <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('items')">独立执行</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" name="core_materials" checked><span data-prog-total="items_core">—</span> 种核心材料与票券</label>
+            <label><input type="checkbox" name="food_and_recipes"><span data-prog-total="items_food">—</span> 种料理与食谱</label>
+            <label><input type="checkbox" name="costume_patterns"><span data-prog-total="items_patterns">—</span> 种服装图样</label>
+            <label>每种数量 <input type="number" name="count" value="9999" min="1" max="99999" required></label>
+          </div>
+          <div class="muted">排除功能开关、任务道具、随机箱、过期券、历史活动币、Type=63 增益与 602 删除项。洗分券、改名券、食谱分别最多补至 99、10、1。</div>
+          <div class="muted prog-stats"></div>
+        </div>
+        <div class="card" data-prog="equips">
+          <div class="card-head">
+            <label class="card-title"><input type="checkbox" data-prog-module checked>全顶级装备</label>
+            <span class="badge" data-prog-badge>—</span>
+            <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('equips')">独立执行</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" name="exclusive" checked><span data-prog-total="equips_exclusive">—</span> 件专属 UR IV +9 / SSS</label>
+            <label><input type="checkbox" name="regular_ur4" checked><span data-prog-total="equips_regular_ur4">—</span> 种普通 UR IV</label>
+            <label>每种普通 UR IV <select name="regular_ur4_copies"><option value="1">1 件</option><option value="2">2 件</option><option value="3">3 件</option></select></label>
+            <label><input type="checkbox" name="regular_ur3"><span data-prog-total="equips_regular_ur3">—</span> 件活动 UR III</label>
+            <label><input type="checkbox" name="upgrade_existing" checked>强化已有同款</label>
+          </div>
+          <div class="muted">强化 +9，补齐主词条、3 条副词条与最高 Rank。专属装备与角色模块共用，不重复发放。</div>
+          <div class="muted prog-stats"></div>
+        </div>
+        <div class="card" data-prog="pictorial">
+          <div class="card-head">
+            <label class="card-title"><input type="checkbox" data-prog-module checked>核心图鉴与 Buff</label>
+            <span class="badge" data-prog-badge>—</span>
+            <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('pictorial')">独立执行</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" name="core_books" checked>9 大图鉴共 <span data-prog-total="pictorial_core">—</span> 项</label>
+            <label><input type="checkbox" name="fishing_collection" checked>钓鱼图鉴 <span data-prog-total="pictorial_fishing">—</span> 项</label>
+            <label><input type="checkbox" name="life_collection" checked>生活图鉴 <span data-prog-total="pictorial_life">—</span> 项</label>
+          </div>
+          <div class="muted">图鉴解锁与实际持有取并集，增益不重复结算，不向背包添加低星装备。</div>
+          <div class="muted prog-stats"></div>
+        </div>
+        <div class="card" data-prog="cosmetics">
+          <div class="card-head">
+            <label class="card-title"><input type="checkbox" data-prog-module>独立外观收藏</label>
+            <span class="badge" data-prog-badge>—</span>
+            <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('cosmetics')">独立执行</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" name="titles" checked>称号 <span data-prog-total="cos_titles">—</span></label>
+            <label><input type="checkbox" name="lobby" checked>大厅/心契之约 <span data-prog-total="cos_lobby">—</span></label>
+            <label><input type="checkbox" name="myroom" checked>小屋家具 <span data-prog-total="cos_myroom">—</span></label>
+            <label><input type="checkbox" name="trophies" checked>奖杯 <span data-prog-total="cos_trophies">—</span></label>
+            <label><input type="checkbox" name="avatar" checked>形象与动作 <span data-prog-total="cos_avatar">—</span></label>
+            <label class="prog-caution"><input type="checkbox" name="idcards">名片 <span data-prog-total="cos_idcards">—</span>（海量物品）</label>
+          </div>
+          <div class="muted prog-stats"></div>
+        </div>
+        <div class="card" data-prog="unlocks">
+          <div class="card-head">
+            <label class="card-title"><input type="checkbox" data-prog-module checked>全模块开放与副玩法进度</label>
+            <span class="badge" data-prog-badge>—</span>
+            <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('unlocks')">独立执行</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" name="content_tickets" checked>开放 <span data-prog-total="unlock_tickets">—</span> 个门禁节点</label>
+            <label><input type="checkbox" name="packs" checked><span data-prog-total="unlock_packs">—</span> 张非隐藏卡带</label>
+            <label><input type="checkbox" name="expand_slots" checked>扩容背包、仓库与预设槽</label>
+            <label><input type="checkbox" name="account_level" checked>账号 Lv.60</label>
+          </div>
+          <div class="row">
+            <span class="badge warn">可选直通 · 可能跳过剧情</span>
+            <label><input type="checkbox" name="cafeteria">餐厅 Lv.30 与全设施</label>
+            <label class="prog-caution"><input type="checkbox" name="dating">有缘之客 <span data-prog-total="unlock_dating">—</span> 话 + 心契之约</label>
+            <label><input type="checkbox" name="fishing_max">钓鱼 Lv.<span data-prog-total="unlock_fishing_max">—</span> (满级) 与船只、钓具</label>
+            <label><input type="checkbox" name="life_max">生活全 <span data-prog-total="unlock_chunks">—</span> 区块、技能、工具与 <span data-prog-total="unlock_artifacts">—</span> 件神器</label>
+            <label class="prog-risk"><input type="checkbox" name="skip_tutorials">跳过 <span data-prog-total="unlock_tutorials">—</span> 项引导</label>
+          </div>
+          <div class="muted prog-stats"></div>
+        </div>
+      </form>
+      <div class="card prog-result" aria-live="polite">
+        <div class="prog-caution" id="progWarnings" hidden></div>
+        <pre class="json-view" id="progLastResult">尚未执行。执行结果与基线快照 ID 将显示在此。</pre>
+      </div>
+    </section>
+
+    <!-- 8. GM 调试作弊 -->
+    <section class="view" id="view-cheats">
+      <div class="bento">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">格鲁菲餐厅调试 (Cafeteria Cheat)</h2>
+            <button class="sm" onclick="loadCheats()">刷新状态</button>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">当前领奖时间戳</div><div class="val" id="chCafTime">-</div></div>
+            <div class="stat-tile"><div class="lbl">已累计分钟 / NPC币</div><div class="val" id="chCafMins">-</div></div>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label>倒扣分钟 <input type="number" id="chCafMinsInput" value="60" min="1" max="10080" style="width:90px"></label>
+            <button class="sm" onclick="document.getElementById('chCafMinsInput').value=60">+60分</button>
+            <button class="sm" onclick="document.getElementById('chCafMinsInput').value=360">+360分</button>
+            <button class="sm" onclick="document.getElementById('chCafMinsInput').value=1440">+1440分</button>
+          </div>
+          <div class="row" style="margin-top:auto">
+            <button class="primary" onclick="cheatCafRewind()">倒扣收益冷却</button>
+            <button onclick="cheatCafReset()">重置今日客人</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">钓鱼指定鱼种 (Fishing Cheat)</h2>
+            <span class="badge" id="chFishLockBadge">未锁定</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">钓鱼等级 / 图鉴数</div><div class="val" id="chFishLv">-</div></div>
+            <div class="stat-tile"><div class="lbl">当前咬钩 (`active_bite`)</div><div class="val" id="chFishBite">-</div></div>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label style="flex:1;min-width:0">鱼种 <select id="chFishSelect" style="flex:1;min-width:140px"></select></label>
+            <label><input type="checkbox" id="chFishPersist"> 持续锁定</label>
+          </div>
+          <div class="row" style="margin-top:auto">
+            <button class="primary" onclick="cheatFishForce(true)">锁定下一杆</button>
+            <button onclick="cheatFishBiteNow()">立即触发咬钩</button>
+            <button class="sm" onclick="cheatFishForce(false)">取消锁定</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">生活建造与采集 (Life Cheat)</h2>
+            <span class="badge" id="chLifeCnt">0 物件</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">已解锁区块 / 物件</div><div class="val" id="chLifeStat">-</div></div>
+            <div class="stat-tile"><div class="lbl">上次刷新冷却时间</div><div class="val" id="chLifeRegen">-</div></div>
+          </div>
+          <p class="muted" style="margin:4px 0 8px">一键完成生活区建造倒计时并刷新采集点再生冷却。</p>
+          <div class="row" style="margin-top:auto">
+            <button class="primary" onclick="cheatAction('/admin/cheats/life_build_complete',{},'已一键完成生活建筑建造')">一键瞬间完工</button>
+            <button onclick="cheatAction('/admin/cheats/life_regen',{},'已刷新全部采集点冷却')">立即刷新采集点</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">战斗测试与恶魔城探针</h2>
+            <span class="badge" id="chEcPoint">Point: -</span>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label>恶魔城关卡 <input type="number" id="chEcStage" value="1" min="1" style="width:72px"></label>
+            <button class="sm primary" onclick="cheatEcPing()">恶魔城探针 (EvilCastlePing)</button>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label>卡带ID <input type="number" id="chBattlePack" value="1" min="1" style="width:70px"></label>
+            <label>结果 <select id="chBattleRes"><option value="1">胜利 (1)</option><option value="2">失败 (2)</option></select></label>
+            <button class="sm" onclick="cheatBattleTest()">模拟战斗结算</button>
+          </div>
+          <pre id="chActionResult" class="json-view muted" style="padding:6px;background:#131820;border:1px solid var(--bd);border-radius:6px;max-height:92px;overflow:auto">暂无调试返回</pre>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-head">
+            <h2 class="card-title">客户端自定义日志 (ClientCustomLog)</h2>
+            <div class="row">
+              <input type="text" id="chLogInput" placeholder="输入自定义测试日志..." style="width:240px">
+              <button class="sm primary" onclick="cheatWriteLog()">写入日志</button>
+              <button class="sm" onclick="loadCheats()">刷新</button>
+              <button class="sm danger" onclick="cheatAction('/admin/cheats/client_log_clear',{},'已清空客户端自定义日志')">清空</button>
+            </div>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr>
+                <th>时间</th>
+                <th class="sortable" data-sort-table="cheats_log" data-sort-key="id" onclick="toggleTableSort('cheats_log','id')">Owner<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="cheats_log" data-sort-key="category" onclick="toggleTableSort('cheats_log','category')">来源<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="cheats_log" data-sort-key="name" onclick="toggleTableSort('cheats_log','name')">LogData<span class="sort-ind">⇅</span></th>
+              </tr></thead>
+              <tbody id="chLogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. 基线与快照 -->
+    <section class="view" id="view-export">
+      <div class="card" style="flex:0 0 auto;max-height:46vh">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">服务端基线与快照管理（一键留档 / 还原）</h2>
+            <div class="sub" id="baselineDirHint">快照保存目录：server/state/backups（还原前自动备份）</div>
+          </div>
+          <div class="row">
+            <button class="sm primary" onclick="syncOpsTemplates()" title="从最新官方模板同步卡池/活动/EventHub/通行证/公告，保留你的免费抽/全局开关等个性化配置（同步前自动备份）">同步最新官方模板</button>
+            <button class="sm danger" onclick="resetOpsBaseline()" title="将 live_ops.json 还原至默认纯净基线，不改动玩家存档">一键重置运营基线 (Live-Ops)</button>
+            <button class="sm" onclick="loadBaselines()">刷新列表</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:8px;flex-shrink:0">
+          <input id="baseName" placeholder="基线名称，如：纯净初始基线" style="width:200px">
+          <input id="baseNote" placeholder="备注说明（可选）" style="flex:1;min-width:160px">
+          <label><input type="checkbox" id="baseIncDb" checked> 包含数据库存档 (bd2.sqlite3)</label>
+          <button class="primary" onclick="saveBaseline()">保存为基线快照</button>
+        </div>
+        <div class="scroll-box" style="max-height:240px">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" data-sort-table="baselines" data-sort-key="name" onclick="toggleTableSort('baselines','name')">快照名称 / ID<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="baselines" data-sort-key="id" onclick="toggleTableSort('baselines','id')">创建时间<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="baselines" data-sort-key="category" onclick="toggleTableSort('baselines','category')">内容范围<span class="sort-ind">⇅</span></th>
+                <th>大小</th><th class="act">操作</th>
+              </tr>
+            </thead>
+            <tbody id="baselinesBody">
+              <tr><td colspan="5" class="muted" style="text-align:center;padding:12px">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head">
+          <h2 class="card-title">当前激活档 · v2 正规表快照</h2>
+          <div class="row">
+            <div class="chips" id="exportChips">
+              <span class="chip active" onclick="setExportKey('all',this)">全部</span>
+              <span class="chip" onclick="setExportKey('slot',this)">slot</span>
+              <span class="chip" onclick="setExportKey('profile',this)">profile</span>
+              <span class="chip" onclick="setExportKey('characters',this)">characters</span>
+              <span class="chip" onclick="setExportKey('costumes',this)">costumes</span>
+              <span class="chip" onclick="setExportKey('items',this)">items</span>
+              <span class="chip" onclick="setExportKey('equips',this)">equips</span>
+              <span class="chip" onclick="setExportKey('packs',this)">packs</span>
+              <span class="chip" onclick="setExportKey('gacha',this)">gacha</span>
+            </div>
+            <button class="primary" onclick="loadState()">导出 / 刷新</button>
+            <button onclick="copyStateJson()">复制 JSON</button>
+          </div>
+        </div>
+        <div class="scroll-box">
+          <pre id="raw" class="json-view muted">点击右上角「导出 / 刷新」加载当前存档完整 JSON 快照…</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast-wrap"></div>
+
+<script src="/admin/assets/admin_i18n.js"></script>
+<script src="/admin/assets/admin.js"></script>
+</body>
+</html>
