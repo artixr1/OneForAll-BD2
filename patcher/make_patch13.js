@@ -270,6 +270,22 @@ body = body.replace(lpMarker, [
   '',
   eventDummyFilter.trimEnd(),
 ].join("\n"));
+// Local purchases: keep the Frida-created price table (PlatformManager.ruler.price_field) permanently
+// rooted. The hook stores it with a raw field write that bypasses IL2CPP's incremental-GC write barrier;
+// without a strong GC handle the table (and its dictionaries) can be collected while the field still
+// points at it -> dangling object -> SIGSEGV in PlatformManager.IsProductEmpty -> Dictionary.get_Count.
+const catalogOld = [
+  '        const prices = create(price);',
+  '        prices.method(p.price.initialize, 0).invoke();',
+  '        owner.field(p.ruler.price_field).value = prices;',
+].join("\n");
+if (body.split(catalogOld).length !== 2) throw new Error("expected exactly one catalog hook snippet");
+body = body.replace(catalogOld, [
+  '        const prices = create(price);',
+  '        retained.push((prices.object || prices).ref(false));',
+  '        prices.method(p.price.initialize, 0).invoke();',
+  '        owner.field(p.ruler.price_field).value = prices;',
+].join("\n"));
 const newScript = prefix + JSON.stringify(cfg) + ";" + body;
 const scriptBytes = Buffer.from(newScript, "utf8");
 fs.writeFileSync(path.join(outDir, "libbd2patch.script.so"), scriptBytes);

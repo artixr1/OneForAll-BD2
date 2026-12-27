@@ -10,6 +10,8 @@ First private release of OneForAll BD2 — a PC-free, on-device Brown Dust 2 loc
 - Free shop/premium/charge store purchases with direct delivery (`shop_free=true`), including Prestige Lucky Draw Ticket package purchases.
 - Free premium pass, unlimited limited items except battlepass, cleared prior purchase counts.
 - Gacha exchange crash and Prestige ticket purchase crash fixed.
+- Cash Shop / menu SIGSEGV fixed: the local-purchase price table is now permanently GC-rooted so
+  IL2CPP's incremental GC cannot collect/reuse it while `PlatformManager` still references it.
 - Magenta dummy event banners fixed for The Void Granhildr / Rodev's Star entries while preserving event-hub schedules.
 - Update hardening: stale extracted tables are cleared on embed version sync; raw-RVA event filter is entry-byte guarded.
 
@@ -25,7 +27,7 @@ Uninstall the Play Store build first if signatures differ.
 
 - File: `OneForAll-BD2-v2.41.13.apk`
 - Size: 544,067,706 bytes (518.9 MiB)
-- SHA-256: `A68F76CC5095E3EC20164559C0EA5FD48E38DADD0F6783A02AB384135A95B6E3`
+- SHA-256: `15115D716C611EF2BA37CD76F93158ECB06A749538FC7A3851CBCEA0251D51E7`
 - Package: `com.neowizgames.game.browndust2`
 - Version: 2.41.13 (241013)
 

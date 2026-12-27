@@ -15,7 +15,7 @@ OneForAll BD2 embeds a full Python BD2SelfHost server inside the official Brown 
 | Version code | `241013` |
 | Minimum Android | Android 8.0+ (validated on Android 16 / API 36, arm64-v8a) |
 | APK size | 544,067,706 bytes (518.9 MiB) |
-| SHA-256 | `A68F76CC5095E3EC20164559C0EA5FD48E38DADD0F6783A02AB384135A95B6E3` |
+| SHA-256 | `15115D716C611EF2BA37CD76F93158ECB06A749538FC7A3851CBCEA0251D51E7` |
 | Download | See the [v2.41.13 release](../../releases/tag/v2.41.13) |
 
 ## Features

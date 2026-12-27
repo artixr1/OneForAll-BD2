@@ -23,6 +23,15 @@ All notable changes to OneForAll BD2 are documented here. This project follows K
   closes; `crash` category and crash monitor also match `exited due to signal N` and
   `libsigchain` signal stacks.
 
+### Fixed
+- **Cash Shop / menu SIGSEGV (`PlatformManager.IsProductEmpty` → `Dictionary.get_Count`):**
+  the local-purchase `catalog` hook stored a Frida-created price table into `PlatformManager`
+  with a raw field write that bypasses IL2CPP's incremental-GC write barrier; after GC the table
+  was collected/reused, leaving a dangling reference (seen as `PC 0x7c50c38` / `#05 0x3d84d24`).
+  The hook now keeps the price table permanently rooted with a strong GC handle
+  (`retained.push((prices.object || prices).ref(false))`). Verified with repeated Cash Shop
+  open/close cycles and a full 9-minute crash monitor (pid 20830, 0 hard events).
+
 ### Planned
 - Remove remaining hardcoded 2.41.13 paths from underlying build/merge/manifest scripts.
 - Extend automated smoke to interactive UI flows; live-validate device commands.
@@ -52,4 +61,4 @@ First private release.
 ### Release Artifact
 - `bd2-2.41.13-full.apk`
 - Size: `544067706` bytes
-- SHA-256: `A68F76CC5095E3EC20164559C0EA5FD48E38DADD0F6783A02AB384135A95B6E3`
+- SHA-256: `15115D716C611EF2BA37CD76F93158ECB06A749538FC7A3851CBCEA0251D51E7` (rebuilt with the Cash Shop GC-root fix; supersedes `A68F76CC...`)

@@ -42,12 +42,13 @@ Current configured game version: **2.41.13** (`version_code` 241013).
 
 - Package `com.neowizgames.game.browndust2`, version 2.41.13 / 241013.
 - Release APK: `D:\bd2-re\releases\OneForAll-BD2-v2.41.13.apk` (also `D:\bd2-re\local-android\bd2-2.41.13-full.apk`).
-  Size `544067706`, SHA-256 `a68f76cc5095e3ec20164559c0ea5fd48e38dadd0f6783a02ab384135a95b6e3`.
+  Size `544067706`, SHA-256 `15115d716c611ef2ba37cd76f93158ecb06a749538fc7a3851cbcea0251d51e7` (rebuilt with the Cash Shop GC-root fix; supersedes `a68f76cc...`).
 - Embedded server version marker: `bd2py-full-9`.
 - Key fixes already in place: event story schedule rows, gacha exchange UI wrapper removed,
   prestige ticket purchase deferred to Unity main thread, dummy event filter for
   EventIds 1038/1039 (entry-byte guarded at `0x4F8DDF4`), archive unlock, `shop_free`,
-  free premium pass, stale `analysis` cache cleared on embed sync.
+  free premium pass, stale `analysis` cache cleared on embed sync, Cash Shop SIGSEGV fix
+  (Frida-created price table permanently GC-rooted in the catalog hook).
 
 ## Fast triage (symptom → command)
 
@@ -136,6 +137,9 @@ Read `docs/UPDATE_COMPATIBILITY.md` for the full checklist. Short version:
   (top structural type, then method signature/index) is required.
 - `fieldDeckLoad` prologue changed between 2.41.12 and 2.41.13; do not accept a
   prologue-only match to a sibling iterator.
+- Frida-created managed objects stored into game fields with raw writes bypass IL2CPP's
+  incremental-GC write barrier: always keep a strong GC handle (`retained.push(obj.ref(false))`)
+  for them, or they will be collected and the field becomes a dangling pointer.
 - `bd2 doctor` expects the phone to be connected; `doctor` returns `fail` with helpful
   issues when adb sees no device.
 - PowerShell redirection `>` writes UTF-16; when parsing tool output in scripts, pipe
