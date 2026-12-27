@@ -509,6 +509,7 @@ def cmd_monitor(cfg: Config, minutes: int = 9, extra_args: list[str] | None = No
         new_lines = lines[before_lines:]
     import re as _re
     hard = [ln for ln in new_lines if _re.search(HARD_PATTERNS, ln)]
+    exits = Adb(cfg).exit_info(cfg.package(), limit=5) if "adb" in cfg.data.get("paths", {}) else []
     return {
         "ok": bool(res.get("ok")) and not hard,
         "duration_minutes": minutes, "rc": res.get("rc"),
@@ -516,4 +517,5 @@ def cmd_monitor(cfg: Config, minutes: int = 9, extra_args: list[str] | None = No
         "event_lines": len(new_lines), "events": new_lines[-80:],
         "stdout": _tail(res.get("stdout", ""), 1500), "stderr": _tail(res.get("stderr", ""), 1500),
         "events_file": events_file,
+        "recent_exits": exits,
     }

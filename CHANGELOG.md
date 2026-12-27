@@ -18,6 +18,10 @@ All notable changes to OneForAll BD2 are documented here. This project follows K
 - Version/workspace configuration with gitignored local overrides (`bd2tool/workspace.local.json`).
 - Crash monitor stops early when the app process disappears or the PID changes (not only on
   logcat/dropbox crash signatures); device smoke passed live on NX809J (v2.41.13, pid 32508).
+- `doctor` / `logs` / `monitor` parse Android `ApplicationExitInfo` (`recent_exits`) so
+  real signal crashes (`SIGNALED` -> `SIGSEGV`/`SIGABRT`) are distinguished from user
+  closes; `crash` category and crash monitor also match `exited due to signal N` and
+  `libsigchain` signal stacks.
 
 ### Planned
 - Remove remaining hardcoded 2.41.13 paths from underlying build/merge/manifest scripts.

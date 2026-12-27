@@ -12,11 +12,11 @@ from .util import Adb, run, sha256_file, human_mb
 PROFILE13_UNICODE_SAFE = True
 
 LOG_CATEGORIES: dict[str, str] = {
-    "crash": r"FATAL EXCEPTION|Abort message|signal \d+ \(SIG|am_crash|WIN DEATH|has died|Force finishing",
+    "crash": r"FATAL EXCEPTION|Abort message|signal \d+ \(SIG|exited due to signal \d+|libsigchain.*signal \d+|Fatal signal \d+|reverting to SIG_DFL handler for signal \d+|am_crash|WIN DEATH|has died|Force finishing",
     "anr": r"ANR in ",
     "activation_failed": r"activation failed",
     "python_error": r"python\.stderr|Traceback \(most recent call last\)|\[bd2boot\] START FAILED|\[gateway_local\] error",
-    "native_error": r"Assert&Exception|Data not found exception|NullReferenceException|CrashReporter Exception Catched|HandleException Catched",
+    "native_error": r"Assert&Exception|Data not found exception|NullReferenceException|CrashReporter Exception Catched|HandleException Catched|libsigchain.*#0[0-9] pc",
     "stale_ui": r"skipped stale UI callback",
     "event_filter_mismatch": r"BD2EventFilter: entry bytes mismatch|skipping dummy event filter",
     "dummy_event_hidden": r"hid dummy event mission row eventId=",
@@ -239,6 +239,16 @@ def cmd_doctor(cfg: Config, log_lines: int = 800) -> dict:
             if recent_counts.get(cat):
                 issues.append({"severity": sev, "code": cat, "message": msg, "hint": hint, "count": recent_counts[cat]})
 
+        # Android ApplicationExitInfo (distinguishes real crashes from user closes)
+        exits = adb.exit_info(pkg, limit=5)
+        checks["recent_exits"] = exits
+        if exits:
+            top = exits[0]
+            if top.get("reason") == "SIGNALED" and top.get("signal") in ("SIGSEGV", "SIGABRT", "SIGBUS", "SIGILL"):
+                issues.append({"severity": "warn", "code": "recent_native_crash",
+                               "message": f"latest app exit: {top.get('signal')} (pid {top.get('pid')}, {top.get('timestamp')})",
+                               "hint": "Run `bd2 logs --grep 'libsigchain|exited due to signal|SIGSEGV'` for the crash stack."})
+
         # startup markers
         started = [ln for ln in app_lines if re.search(r"\[bd2boot\] started|\[bd2_serve\]", ln)]
         checks["server_started_seen"] = bool(started)
@@ -299,6 +309,7 @@ def cmd_logs(cfg: Config, lines: int = 400, grep: str | None = None, categories:
         "categories_present": sorted(matches.keys()),
         "lines": lines_out[-max_results:],
         "truncated": len(lines_out) > max_results,
+        "recent_exits": adb.exit_info(pkg, limit=5),
     }
     if dropbox:
         entries = adb.dropbox_entries()

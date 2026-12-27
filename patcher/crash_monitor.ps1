@@ -30,7 +30,7 @@ foreach ($dl in $dropboxLines) {
 $lastDropboxCheck = [datetime]::MinValue
 
 # ---- logcat filtering ----
-$interest = 'FATAL EXCEPTION|AndroidRuntime|Abort message|signal [0-9]+ \(SIG|am_crash|am_anr|ANR in|Assert&Exception|Data not found exception|NullReferenceException|CrashReporter Exception Catched|HandleException Catched|python\.stderr|Traceback|Sending signal\. PID: \d+ SIG: 9|exited due to signal|err=[1-9-]|err=batch\[\d+items/[1-9]|\[rewards\].*(fail|error|错误|失败)|Exception occured|Unhandled|WIN DEATH|has died|Force finishing'
+$interest = 'FATAL EXCEPTION|AndroidRuntime|Abort message|signal [0-9]+ \(SIG|am_crash|am_anr|ANR in|Assert&Exception|Data not found exception|NullReferenceException|CrashReporter Exception Catched|HandleException Catched|python\.stderr|Traceback|Sending signal\. PID: \d+ SIG: 9|exited due to signal|libsigchain.*signal [0-9]+|Fatal signal [0-9]+|reverting to SIG_DFL handler for signal [0-9]+|err=[1-9-]|err=batch\[\d+items/[1-9]|\[rewards\].*(fail|error|错误|失败)|Exception occured|Unhandled|WIN DEATH|has died|Force finishing'
 $seen = New-Object 'System.Collections.Generic.HashSet[string]'
 $pids = New-Object 'System.Collections.Generic.HashSet[string]'
 $lastPid = Get-Pid

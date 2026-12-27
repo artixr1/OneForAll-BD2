@@ -256,6 +256,45 @@ class Adb:
             all_lines = [ln for ln in all_lines if rx.search(ln)]
         return {"ok": res.get("ok", False), "rc": res.get("rc"), "lines": all_lines, "stderr": res.get("stderr", "")}
 
+    _SIGNALS = {3: "SIGQUIT", 4: "SIGILL", 5: "SIGTRAP", 6: "SIGABRT", 7: "SIGBUS", 8: "SIGFPE",
+                9: "SIGKILL", 11: "SIGSEGV", 15: "SIGTERM"}
+
+    def exit_info(self, package: str | None = None, limit: int = 10) -> list[dict]:
+        """Recent ApplicationExitInfo records (newest first): distinguishes real signal crashes from user closes."""
+        pkg = package or self.cfg.package()
+        txt = self.shell_text("dumpsys", "activity", "exit-info", pkg, timeout=25)
+        if not txt or "ApplicationExitInfo" not in txt:
+            return []
+        parts = re.split(r"\n\s*ApplicationExitInfo #(\d+):", "\n" + txt)
+        out = []
+        for i in range(1, len(parts) - 1, 2):
+            try:
+                idx = int(parts[i])
+            except ValueError:
+                continue
+            body = parts[i + 1]
+            ts = re.search(r"timestamp=([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+)", body)
+            pid = re.search(r"pid=(\d+)", body)
+            reason = re.search(r"reason=(\d+) \(([^)]+)\) subreason=(\d+) \(([^)]*)\) status=(\d+)", body)
+            imp = re.search(r"importance=(\d+)", body)
+            desc = re.search(r"description=([^\n]*?)(?:\s+(?:state|trace)=|$)", body)
+            item = {"index": idx, "timestamp": ts.group(1) if ts else None, "pid": int(pid.group(1)) if pid else None}
+            if reason:
+                code = int(reason.group(5))
+                item.update({
+                    "reason_code": int(reason.group(1)), "reason": reason.group(2).strip(),
+                    "subreason_code": int(reason.group(3)), "subreason": reason.group(4).strip(),
+                    "status": code, "signal": self._SIGNALS.get(code) if reason.group(2).strip() == "SIGNALED" else None,
+                })
+            if imp:
+                item["importance"] = int(imp.group(1))
+            if desc and desc.group(1).strip() not in ("null", ""):
+                item["description"] = desc.group(1).strip()[:200]
+            out.append(item)
+            if len(out) >= limit:
+                break
+        return out
+
     def dropbox_entries(self, timeout: int = 30) -> list[dict]:
         txt = self.shell_text("dumpsys", "dropbox", timeout=timeout)
         out = []

@@ -13,9 +13,22 @@ bd2 logs --lines 800 --cat crash,anr,native_error,activation_failed,python_error
 bd2 monitor --minutes 9
 ```
 
-Look for: `FATAL EXCEPTION`, `Abort message`, `signal N (SIG...)`, `Assert&Exception`,
-`python.stderr`/`Traceback`, PID changes (`APP PID CHANGED`), new dropbox entries for
-`com.neowizgames.game.browndust2`.
+Look for: `FATAL EXCEPTION`, `Abort message`, `signal N (SIG...)`, `exited due to signal N`,
+`libsigchain(...)` signal stacks, `Assert&Exception`, `python.stderr`/`Traceback`, PID changes
+(`APP PID CHANGED`), new dropbox entries for `com.neowizgames.game.browndust2`.
+
+`bd2 doctor` / `bd2 logs` also report `recent_exits` from Android `ApplicationExitInfo`
+(`dumpsys activity exit-info <pkg>`), which distinguishes real signal crashes
+(`reason=SIGNALED status=11 -> SIGSEGV`, `6 -> SIGABRT`, ...) from user closes
+(`USER REQUESTED / REMOVE TASK / FORCE STOP`) and package updates. For the native signal
+stack, read the full logcat buffer:
+
+```powershell
+adb logcat -d -b all -v time | Select-String 'libsigchain.*signal|exited due to signal'
+```
+
+`libsigchain` frames show the faulting `pc` offsets inside `libil2cpp.so`; map them with
+`bd2 dump search` / `bd2 dis --rva 0x<pc>` and resolve call sites from the disassembly.
 
 Then classify:
 - `BD2Patch: activation failed` -> playbook 2.
