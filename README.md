@@ -72,11 +72,32 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full component and data
 
 | Path | Purpose |
 | --- | --- |
+| `bd2tool/` | Unified agent CLI + MCP server, hook registry, workspace config |
 | `patcher/` | APK build orchestration, Frida/IL2CPP patch generation, crash monitor |
 | `pyembed/` | Chaquopy project, Python bootstrap, local gateway shim, lazy table extraction |
 | `server/` | Embedded BD2SelfHost Python server source, config, schemas, templates |
 | `tools/` | Profile alignment/verification and APK merge helpers |
-| `docs/` | Architecture, build, update compatibility, and roadmap |
+| `docs/` | Architecture, build, update compatibility, tooling, playbooks, roadmap |
+| `AGENTS.md` | Agent-facing guide: command map, symptom→playbook routing, workflows |
+
+## Unified Agent Tooling
+
+`bd2tool` is a JSON-first CLI and MCP server covering troubleshooting, update
+preflight, deterministic profile remapping, build/install/release, disassembly helpers,
+server/save checks, and device smoke tests.
+
+```powershell
+py -X utf8 -m bd2tool env
+py -X utf8 -m bd2tool doctor
+py -X utf8 -m bd2tool preflight
+py -X utf8 -m bd2tool logs --cat crash,python_error --dropbox
+py -X utf8 -m bd2tool hooks list
+py -X utf8 -m bd2tool profile remap --out <new-profile.json> --version <v> --version-code <n>
+```
+
+The same commands are exposed as MCP tools (`bd2_*`) when the `bd2` local MCP server is
+registered in the client configuration. See [docs/TOOLING.md](docs/TOOLING.md),
+[docs/PLAYBOOKS.md](docs/PLAYBOOKS.md), and [AGENTS.md](AGENTS.md).
 
 ## Build
 

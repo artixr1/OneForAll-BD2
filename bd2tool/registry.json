@@ -1,0 +1,144 @@
+{
+  "version": "2.41.13",
+  "version_code": 241013,
+  "script_hooks": [
+    {
+      "id": "priceWithSymbol",
+      "kind": "method",
+      "method": {
+        "class": "gamfs.Platform.PlatformManager",
+        "name": "GetProductMarketPriceWithSymbol",
+        "parameters": [
+          "System.String"
+        ],
+        "static": false,
+        "rva": 80926432,
+        "entry_bytes": "ffc300d1fe5701a9f44f02a955920290"
+      },
+      "feature": "local-purchases",
+      "required": true,
+      "description": "Stub PlatformManager.GetProductMarketPriceWithSymbol to return \"0\" for local purchases.",
+      "source": "patcher/make_patch13.js profile.methods.priceWithSymbol"
+    },
+    {
+      "id": "priceOnly",
+      "kind": "method",
+      "method": {
+        "class": "gamfs.Platform.PlatformManager",
+        "name": "GetProductMarketPriceOnly",
+        "parameters": [
+          "System.String"
+        ],
+        "static": false,
+        "rva": 80926732,
+        "entry_bytes": "ffc300d1fe5701a9f44f02a955920290"
+      },
+      "feature": "local-purchases",
+      "required": true,
+      "description": "Stub PlatformManager.GetProductMarketPriceOnly to return \"0\" for local purchases.",
+      "source": "patcher/make_patch13.js profile.methods.priceOnly"
+    },
+    {
+      "id": "archiveListHubIds",
+      "kind": "method",
+      "method": {
+        "class": "ὫὨὧὯὣὩὨὬὥὯὮ",
+        "name": "ὯὣὯὩὤὤὭὠὭὥὧ",
+        "parameters": [],
+        "static": true,
+        "rva": 83405928,
+        "entry_bytes": "fe0f1ef8f44f01a9747f02b0d32402f0"
+      },
+      "feature": "archive-unlock",
+      "required": true,
+      "description": "Hook archive helper list to add Summer Knight hub id 100.",
+      "source": "patcher/make_patch13.js archiveUnlock helperByRva(0x4F8AC68)"
+    },
+    {
+      "id": "archiveGetHub",
+      "kind": "method",
+      "method": {
+        "class": "ὫὨὧὯὣὩὨὬὥὯὮ",
+        "name": "ὬὧὧὩὯὩὫὢὨὩὫ",
+        "parameters": [
+          "System.Int32"
+        ],
+        "static": true,
+        "rva": 83404204,
+        "entry_bytes": "fe57bea9f44f01a9757f02b034250290"
+      },
+      "feature": "archive-unlock",
+      "required": true,
+      "description": "Hook archive GetHub to return overridden hub rows for ids 7, 9, 10 and 100.",
+      "source": "patcher/make_patch13.js archiveUnlock helperByRva(0x4F8A5AC)"
+    },
+    {
+      "id": "eventDummyFilter",
+      "kind": "method",
+      "method": {
+        "class": "ὠὨὫὯὥὪὮὩὣὫὧ",
+        "name": "ὩὤὩὦὭὭὭὩὧὣὧ",
+        "parameters": [],
+        "static": true,
+        "rva": 83418612,
+        "entry_bytes": "ff8301d1fe6f01a9fa6702a9f85f03a9f65704a9f44f05a9537f02d0f92402f0"
+      },
+      "feature": "event-dummy-filter",
+      "required": true,
+      "description": "Hook EventUI event-list getter and remove dummy event-mission rows 1038/1039; entry-byte guarded.",
+      "source": "patcher/make_patch13.js eventDummyFilter getEventListRva=0x4F8DDF4"
+    }
+  ],
+  "field_hooks": [
+    {
+      "id": "bannerUpdateOwner",
+      "class": "PackageUIBannerLoopScrollItem",
+      "field_offset": "0x118",
+      "field_type_contains": "PackageUI",
+      "expected_name": "ὥὡὭὦὥὤὧὨὬὥὠ",
+      "expected_js": "\\u1F65\\u1F61\\u1F6D\\u1F66\\u1F65\\u1F64\\u1F67\\u1F68\\u1F6C\\u1F65\\u1F60",
+      "feature": "daily-draw-ui",
+      "required": true,
+      "description": "PackageUIBannerLoopScrollItem owner field at offset 0x118 (obfuscated name changes per update).",
+      "source": "patcher/make_patch13.js bannerOwner13"
+    }
+  ],
+  "data_driven": {
+    "dummy_event_ids": [
+      1038,
+      1039
+    ],
+    "archive_hub_ids": [
+      7,
+      9,
+      10,
+      100
+    ]
+  },
+  "behaviors": [
+    {
+      "id": "purchaseAsyncCompletion",
+      "feature": "local-purchases",
+      "source": "patcher/make_patch13.js purchaseOld",
+      "description": "Simulated purchase completion deferred to Unity main thread via Il2Cpp.mainThread.schedule (async billing parity)."
+    },
+    {
+      "id": "gachaTradeGuardRemoved",
+      "feature": "daily-draw-ui",
+      "source": "patcher/make_patch13.js gachaTradeGuard",
+      "description": "Stale gachaTrade UI wrapper removed so native GachaTradeUI.SetGachaTrade runs normally."
+    },
+    {
+      "id": "eventDummyFilterGuard",
+      "feature": "event-dummy-filter",
+      "source": "patcher/make_patch13.js eventDummyFilter",
+      "description": "Event dummy filter verifies 32 entry bytes before attaching; mismatch logs and skips."
+    },
+    {
+      "id": "archiveUnlock",
+      "feature": "archive-unlock",
+      "source": "patcher/make_patch13.js archiveUnlock",
+      "description": "Adds Summer Knight hub 100 and overrides hubs 7/9/10."
+    }
+  ]
+}

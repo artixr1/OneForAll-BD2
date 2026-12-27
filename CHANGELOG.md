@@ -4,11 +4,23 @@ All notable changes to OneForAll BD2 are documented here. This project follows K
 
 ## [Unreleased]
 
+### Added
+- Unified `bd2tool` CLI (JSON output) and dependency-free MCP stdio server (`bd2_*` tools)
+  covering env/doctor/logs/docs, hook registry, preflight, profile verify/remap,
+  tables/base/build/install/release, disassembly/dump search/xref, server and live_ops
+  checks, SQLite save inspect/backup/restore, RPC probe, smoke test, crash monitor, and UI helpers.
+- Agent guide (`AGENTS.md`), tooling reference (`docs/TOOLING.md`), troubleshooting
+  playbooks (`docs/PLAYBOOKS.md`), and machine-readable hook registry (`bd2tool/registry.json`).
+- Preflight update-compatibility checker with per-hook `OK`/`REMAP`/`CHANGED`/`UNKNOWN`
+  status, identity checks, field-hook remap suggestions, and strict exit mode.
+- Deterministic signature-driven profile remapper; validated on the 2.41.12 -> 2.41.13
+  transition (56/56 methods, 58/58 guards, 0 unresolved; output passes profile verify).
+- Version/workspace configuration with gitignored local overrides (`bd2tool/workspace.local.json`).
+
 ### Planned
-- Preflight update-compatibility checker for new official APKs.
-- Deterministic signature-driven profile remapper (non-AI update tooling).
-- Version-parameterized build scripts and release automation.
-- Automated emulator/device smoke tests.
+- Remove remaining hardcoded 2.41.13 paths from underlying build/merge/manifest scripts.
+- Extend automated smoke to interactive UI flows; live-validate device commands.
+- Auto-apply registry/make_patch field-hook and script-hook remap suggestions.
 
 ## [v2.41.13] - 2026-12-26
 

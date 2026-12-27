@@ -50,6 +50,19 @@ This document records how the current patching stack behaves when a new Brown Du
 - **Stale table cache fix:** `bd2boot.py` no longer preserves `analysis/` during `PYEMBED_VERSION` sync. Old extracted tables are deleted and re-materialized from the newly installed APK; only `state/` and `logs/` are preserved.
 - **Fail-safe event filter:** the dummy-event filter reads 32 bytes at the target RVA and only attaches if they exactly match 2.41.13 bytes; otherwise it logs a warning and skips the hook.
 
+## Tooling Shortcuts
+
+Use `bd2tool` (CLI `py -X utf8 -m bd2tool ...` or MCP `bd2_*` tools; see `docs/TOOLING.md`):
+
+- `bd2 preflight` — per-hook status for a target dump/ELF (`OK`/`REMAP`/`CHANGED`/`UNKNOWN`).
+- `bd2 profile remap --out <profile>` — deterministic remap from the previous profile/dump/ELF;
+  fails closed when unresolved, writes only when clean.
+- `bd2 tables diff` / `bd2 tables stage --apply` — table change review and staging.
+- `bd2 base rebuild --apply` / `bd2 base check` — base APK rebuild and verification.
+- `bd2 hooks list|show|verify` — registry coverage for script hooks and field hooks.
+- `bd2 build` / `bd2 install --launch` / `bd2 smoke` / `bd2 monitor` / `bd2 release`.
+- `bd2 live-ops validate` — structure and hub/schedule/EventTable reference checks.
+
 ## Update Checklist (Next APK)
 
 1. Obtain new official splits and rebuild decoded base + patched manifest -> `base-built.apk`.

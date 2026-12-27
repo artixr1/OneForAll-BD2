@@ -17,6 +17,9 @@
 *.key
 local.properties
 .env
+bd2tool/workspace.local.json
+__pycache__/
+*.pyc
 
 # Runtime state, databases, logs
 *.sqlite3
