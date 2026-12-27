@@ -53,9 +53,13 @@ while ((Get-Date) -lt $deadline) {
         if ($lastPid -and -not $curPid) {
             $msg = "APP PROCESS GONE (previous pid=$lastPid)"
             W $msg; E $msg
+            $hardEvent = $true
+            $hardReasons.Add($msg)
         } elseif ($lastPid -and $curPid) {
             $msg = "APP PID CHANGED $lastPid -> $curPid (previous process exited, app relaunched)"
             W $msg; E $msg
+            $hardEvent = $true
+            $hardReasons.Add($msg)
         } else {
             $msg = "APP STARTED pid=$curPid"
             W $msg

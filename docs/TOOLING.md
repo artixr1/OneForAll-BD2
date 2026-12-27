@@ -104,7 +104,7 @@ byte pattern), field-hook name suggestions (`suggested_js`), `unresolved`, `warn
 | --- | --- |
 | `rpc probe [--path / --port N --timeout S]` | HTTP/gateway probe through temporary `adb forward` (diagnostic) |
 | `smoke [--no-launch] [--wait N] [--monitor-seconds N]` | Package/version, launch, ports, recent log assertions |
-| `monitor [--minutes N]` | Wraps crash monitor; parses new events and hard-crash patterns |
+| `monitor [--minutes N]` | Wraps crash monitor; parses new events and hard-crash patterns. Stops early on crash/abort/ANR/dropbox entry **or app process exit / PID change** |
 | `ui size|shot [--out]|tap X Y [--shot-width N]|swipe ...|key <k>|launch [--wait]` | Screenshots and input helpers |
 
 ## Validation performed

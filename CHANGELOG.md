@@ -16,6 +16,8 @@ All notable changes to OneForAll BD2 are documented here. This project follows K
 - Deterministic signature-driven profile remapper; validated on the 2.41.12 -> 2.41.13
   transition (56/56 methods, 58/58 guards, 0 unresolved; output passes profile verify).
 - Version/workspace configuration with gitignored local overrides (`bd2tool/workspace.local.json`).
+- Crash monitor stops early when the app process disappears or the PID changes (not only on
+  logcat/dropbox crash signatures); device smoke passed live on NX809J (v2.41.13, pid 32508).
 
 ### Planned
 - Remove remaining hardcoded 2.41.13 paths from underlying build/merge/manifest scripts.
