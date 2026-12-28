@@ -34,6 +34,8 @@
   re-uploading v2.41.13), `bd2 base rebuild --apply`, `bd2 tables stage --apply`.
 - [ ] Add unit/regression tests for `bd2tool` (dump normalization, remap golden test,
   live_ops validation) runnable without proprietary artifacts where possible.
+- [x] Project audit + Blood feasibility pilot (`docs/AUDIT_2026-12-29.md`,
+  `tools/blood/bd2guard`; optional, not wired into `bd2tool`).
 
 ## Update Tooling
 

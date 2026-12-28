@@ -22,6 +22,9 @@ All notable changes to OneForAll BD2 are documented here. This project follows K
   real signal crashes (`SIGNALED` -> `SIGSEGV`/`SIGABRT`) are distinguished from user
   closes; `crash` category and crash monitor also match `exited due to signal N` and
   `libsigchain` signal stacks.
+- Project audit + Blood feasibility evaluation (`docs/AUDIT_2026-12-29.md`) and an optional
+  Blood 0.0.25 pilot `tools/blood/bd2guard` (native profile/guard/registry ELF verifier,
+  ~135 ms on v2.41.13, 56/56 methods, 58/58 guards, 5/5 hooks; not wired into `bd2tool`).
 
 ### Fixed
 - **Cash Shop / menu SIGSEGV (`PlatformManager.IsProductEmpty` → `Dictionary.get_Count`):**

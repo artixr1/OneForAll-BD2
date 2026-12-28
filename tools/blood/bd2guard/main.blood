@@ -1,0 +1,338 @@
+namespace bd2guard
+
+@derive(std.Json, Copy)
+pub struct Counts {
+    total: u64
+    ok: u64
+    failed: u64
+}
+
+@derive(std.Json)
+pub struct Failure {
+    kind: str
+    id: str
+    reason: str
+}
+
+@derive(std.Json)
+pub struct Report {
+    ok: bool
+    elf_sha256_ok: bool
+    methods: Counts
+    guards: Counts
+    hooks: Counts
+    failures: Vec<Failure>
+}
+
+@derive(Copy)
+pub struct Seg {
+    offset: u64
+    vaddr: u64
+    filesz: u64
+}
+
+fn hex_nibble(c: u8) -> Option<u8> {
+    if c >= 48 && c <= 57 {
+        .Some(c - 48)
+    } else if c >= 97 && c <= 102 {
+        .Some(c - 87)
+    } else if c >= 65 && c <= 70 {
+        .Some(c - 55)
+    } else {
+        .None
+    }
+}
+
+pub fn hex_decode(s: str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return .None
+    }
+    let out = Vec.new<u8>()
+    let i: u64 = 0
+    while i < s.len() {
+        let hi = hex_nibble(s.byte(i)) ?? return .None
+        let lo = hex_nibble(s.byte(i + 1)) ?? return .None
+        out.push(hi * 16 + lo)
+        i += 2
+    }
+    .Some(out)
+}
+
+pub fn parse_segments(bytes: [u8]) -> Option<Vec<Seg>> {
+    if bytes.len() < 64 {
+        return .None
+    }
+    if bytes[0] != 0x7f || bytes[1] != 69 || bytes[2] != 76 || bytes[3] != 70 {
+        return .None
+    }
+    if bytes[4] != 2 || bytes[5] != 1 {
+        return .None
+    }
+    let phoff = std.bytes.load_u64_le(bytes, 0x20)
+    let phentsize = std.bytes.load_u16_le(bytes, 0x36).to_u64()
+    let phnum = std.bytes.load_u16_le(bytes, 0x38).to_u64()
+    let segs = Vec.new<Seg>()
+    for i in 0..phnum {
+        let o = phoff + i * phentsize
+        if o + 56 > bytes.len() {
+            break
+        }
+        let p_type = std.bytes.load_u32_le(bytes, o)
+        if p_type != 1 {
+            continue
+        }
+        let p_offset = std.bytes.load_u64_le(bytes, o + 8)
+        let p_vaddr = std.bytes.load_u64_le(bytes, o + 16)
+        let p_filesz = std.bytes.load_u64_le(bytes, o + 32)
+        if p_filesz == 0 {
+            continue
+        }
+        segs.push(Seg { offset: p_offset, vaddr: p_vaddr, filesz: p_filesz })
+    }
+    if segs.len() == 0 {
+        return .None
+    }
+    .Some(segs)
+}
+
+pub fn map_vaddr(segs: [Seg], vaddr: u64, n: u64) -> Option<u64> {
+    for seg in segs {
+        if vaddr >= seg.vaddr && vaddr + n <= seg.vaddr + seg.filesz {
+            return .Some(seg.offset + (vaddr - seg.vaddr))
+        }
+    }
+    .None
+}
+
+
+fn opt_str_or(c: std.json.Cursor, key: str, d: str) -> str {
+    let v = c.opt_str(key) ?? Option.None
+    if v is .Some(x) { x } else { d }
+}
+
+fn check_at(elf: [u8], segs: [Seg], kind: str, id: str, rva: u64, expected_hex: str, mut failures: Vec<Failure>) -> bool {
+    let decoded = hex_decode(expected_hex)
+    if decoded is .Some(expected) {
+        if expected.len() == 0 {
+            failures.push(Failure { kind: kind.clone(), id: id.clone(), reason: "empty bytes" })
+            return false
+        }
+        let mapped = map_vaddr(segs, rva, expected.len())
+        if mapped is .Some(off) {
+            let i: u64 = 0
+            while i < expected.len() {
+                if elf[off + i] != expected[i] {
+                    failures.push(Failure { kind: kind.clone(), id: id.clone(), reason: "entry bytes mismatch" })
+                    return false
+                }
+                i += 1
+            }
+            return true
+        }
+        failures.push(Failure { kind: kind.clone(), id: id.clone(), reason: "rva unmapped" })
+        return false
+    }
+    failures.push(Failure { kind: kind.clone(), id: id.clone(), reason: "bad hex" })
+    false
+}
+
+fn parse_segs_or_empty(elf: [u8]) -> Vec<Seg> {
+    if parse_segments(elf) is .Some(v) { v } else { Vec.new<Seg>() }
+}
+
+pub fn run(profile_bytes: [u8], elf: [u8], registry_bytes: Option<Vec<u8>>) -> Report fails { std.json.Bad } {
+    let failures = Vec.new<Failure>()
+    let segs = parse_segs_or_empty(elf)
+    let root = std.json.Cursor.new(profile_bytes)
+
+    let sha_hex = opt_str_or(root, "native_sha256", "")
+    let sha_expected = hex_decode(sha_hex)
+    let sha_actual = std.crypto.sha256(elf)
+    let elf_sha256_ok = if sha_expected is .Some(exp) {
+        if exp.len() == 32 {
+            let same = true
+            for i in 0..32 {
+                if exp[i] != sha_actual[i] { same = false }
+            }
+            same
+        } else {
+            false
+        }
+    } else {
+        false
+    }
+
+    let m_total: u64 = 0
+    let m_ok: u64 = 0
+    let methods = root.get_field("methods")?
+    if methods is .Some(obj) {
+        let cur = obj
+        while true {
+            let next = cur.next_field()?
+            if next is .Some(f) {
+                m_total += 1
+                let id = std.text.from_utf8_slice(f.key_raw) ?? "?"
+                let rva = f.value.u64_or("rva", 0) ?? 0
+                let eb = f.value.str_or("entry_bytes", "") ?? ""
+                if check_at(elf, segs, "method", id, rva, eb, mut failures) {
+                    m_ok += 1
+                }
+            } else {
+                break
+            }
+        }
+    }
+
+    let g_total: u64 = 0
+    let g_ok: u64 = 0
+    let guards = root.get_field("native_guards")?
+    if guards is .Some(arr) {
+        let cur = arr
+        while true {
+            let next = cur.next_elem()?
+            if next is .Some(e) {
+                g_total += 1
+                let id = opt_str_or(e, "label", "?")
+                let rva = e.u64_or("rva", 0) ?? 0
+                let eb = e.str_or("bytes", "") ?? ""
+                if check_at(elf, segs, "guard", id, rva, eb, mut failures) {
+                    g_ok += 1
+                }
+            } else {
+                break
+            }
+        }
+    }
+
+    let h_total: u64 = 0
+    let h_ok: u64 = 0
+    if registry_bytes is .Some(reg_src) {
+        let reg = std.json.Cursor.new(without_bom(reg_src))
+        let hooks = reg.get_field("script_hooks")?
+        if hooks is .Some(arr) {
+            let cur = arr
+            while true {
+                let next = cur.next_elem()?
+                if next is .Some(e) {
+                    h_total += 1
+                    let id = opt_str_or(e, "id", "?")
+                    let maybe_method = e.get_field("method")?
+                    let m = if maybe_method is .Some(v) { v } else { e }
+                    let rva = m.u64_or("rva", 0) ?? 0
+                    let eb = m.str_or("entry_bytes", "") ?? ""
+                    if check_at(elf, segs, "hook", id, rva, eb, mut failures) {
+                        h_ok += 1
+                    }
+                } else {
+                    break
+                }
+            }
+        }
+    }
+
+    let m_failed = m_total - m_ok
+    let g_failed = g_total - g_ok
+    let h_failed = h_total - h_ok
+    let all_ok = elf_sha256_ok && m_failed == 0 && g_failed == 0 && h_failed == 0 && m_total > 0
+    Report {
+        ok: all_ok,
+        elf_sha256_ok,
+        methods: Counts { total: m_total, ok: m_ok, failed: m_failed },
+        guards: Counts { total: g_total, ok: g_ok, failed: g_failed },
+        hooks: Counts { total: h_total, ok: h_ok, failed: h_failed },
+        failures,
+    }
+}
+fn without_bom(buf: [u8]) -> [u8] {
+    if buf.len() >= 3 && buf[0] == 0xef && buf[1] == 0xbb && buf[2] == 0xbf {
+        buf[3..]
+    } else {
+        buf
+    }
+}
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    try {
+        let args = std.os.args()
+        if args.len() < 2 {
+            std.sys.Stdio.write_out("usage: bd2guard <profile.json> <libil2cpp.so> [registry.json]\n") ?? ()
+            return 2
+        }
+        let profile_raw = std.sys.Fs.read(args[0])?
+        let profile_bytes = without_bom(profile_raw)
+        let elf = std.sys.Fs.read(args[1])?
+        let registry: Option<Vec<u8>> = if args.len() >= 3 {
+            Option.Some(std.sys.Fs.read(args[2])?)
+        } else {
+            Option.None
+        }
+        let report = run(profile_bytes, elf, registry)?
+        let text = std.json.encode(report)
+        std.sys.Stdio.write_out(text)?
+        std.sys.Stdio.write_out("\n") ?? ()
+        let rc: u8 = if report.ok { 0 } else { 1 }
+        rc
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.write_out("{\"ok\":false,\"error\":\"io or usage error\"}\n") ?? ()
+            1
+        },
+        std.json.Bad { .. } => {
+            std.sys.Stdio.write_out("{\"ok\":false,\"error\":\"bad json\"}\n") ?? ()
+            1
+        },
+    }
+}
+
+test "hex decode" {
+    let v = if hex_decode("ffc300d1") is .Some(x) { x } else { Vec.new<u8>() }
+    assert v.len() == 4
+    assert v[0] == 0xff
+    assert v[1] == 0xc3
+    assert v[3] == 0xd1
+    assert hex_decode("abc").is_none()
+    assert hex_decode("zz").is_none()
+}
+
+test "encodes report json" {
+    let r = Report {
+        ok: true,
+        elf_sha256_ok: true,
+        methods: Counts { total: 1, ok: 1, failed: 0 },
+        guards: Counts { total: 1, ok: 1, failed: 0 },
+        hooks: Counts { total: 0, ok: 0, failed: 0 },
+        failures: [],
+    }
+    assert std.json.encode(r).contains("\"ok\":true")
+}
+
+test "verifies synthetic elf and detects mismatch" {
+    let b = std.bytes.Bytes.with_capacity(320)
+    let z: u64 = 0
+    while z < 320 {
+        b.push_byte(0)
+        z += 1
+    }
+    b.put_u32_le(4, 0x00000102)
+    b.put_u16_le(0x36, 56)
+    b.put_u16_le(0x38, 1)
+    b.put_u64_le(0x20, 64)
+    b.put_u32_le(64, 1)
+    b.put_u64_le(64 + 8, 128)
+    b.put_u64_le(64 + 16, 0x1000)
+    b.put_u64_le(64 + 32, 4)
+    b.put_u32_le(128, 0xddccbbaa)
+    b.put_u32_le(0, 0x464c457f)
+    let elf = b.view_of()
+    let segs = parse_segments(elf)
+    if segs is .Some(list) {
+        let failures = Vec.new<Failure>()
+        assert check_at(elf, list, "method", "ok", 0x1000, "aabbccdd", mut failures)
+        assert failures.len() == 0
+        assert !check_at(elf, list, "method", "bad", 0x1000, "aabbccde", mut failures)
+        assert failures.len() == 1
+        assert !check_at(elf, list, "method", "unmapped", 0x2000, "aabbccdd", mut failures)
+        assert failures.len() == 2
+    } else {
+        assert false
+    }
+}
