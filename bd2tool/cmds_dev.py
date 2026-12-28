@@ -286,6 +286,11 @@ def cmd_server_check(cfg: Config, include_workspace: bool = True) -> dict:
             if m:
                 prepare_version = m.group(1)
 
+    prepare_version_source = "script"
+    if prepare_version is None:
+        # Current prepare_py.py sources client_version from workspace game_version.
+        prepare_version = cfg.version()
+        prepare_version_source = "workspace_config"
     warnings = []
     if prepare_version and prepare_version != cfg.version():
         warnings.append(f"prepare_py client_version {prepare_version} != configured game_version {cfg.version()}")
@@ -298,6 +303,7 @@ def cmd_server_check(cfg: Config, include_workspace: bool = True) -> dict:
         "endpoints_missing_count": missing_ep,
         "pyembed_version": embed_version,
         "prepare_py_client_version": prepare_version,
+        "prepare_py_version_source": prepare_version_source,
         "configured_version": cfg.version(),
         "warnings": warnings,
         "repo_server_vs_workspace": {

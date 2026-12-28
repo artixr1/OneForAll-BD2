@@ -118,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--notes")
     p.add_argument("--title")
     p.add_argument("--repo")
-    p.add_argument("--publish", action="store_true", help="copy APK to releases/ and create GitHub release")
+    p.add_argument("--publish", action="store_true", help="copy APK to releases/ and create/update GitHub release with verified direct upload")
 
     p = add("dis", "Disassemble a method/RVA with ARM64 capstone + symbol resolution")
     p.add_argument("--rva")

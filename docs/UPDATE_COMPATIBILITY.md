@@ -33,17 +33,24 @@ This document records how the current patching stack behaves when a new Brown Du
 
 ## Pinned to 2.41.13
 
-1. `patcher/build_full.ps1`: output name, work directory `build13`, external tool paths.
-2. `pyembed/prepare_py.py`: `client_version = "2.41.13"`.
-3. `patcher/make_patch13.js`:
-   - requires `version_code === 241013`;
-   - fixed RVAs for `GetProductMarketPriceWithSymbol` / `GetProductMarketPriceOnly`;
+Workspace paths/version are no longer hardcoded in the build scripts: update
+`bd2tool/workspace*.json` (`game_version`, `version_code`, versioned `official_dir`/
+`profile`/`build_dir`/`out_apk` keys; relative paths resolve against the repo root) or
+override with `BD2_PATH_*`. `bd2 build` passes a secret-free `BD2_BUILD_CONFIG` JSON to
+the helper scripts; each script also accepts `--check-config` to print resolved paths.
+
+Remaining version-pinned pieces (fail-closed, update manually or via remap):
+1. `patcher/make_patch13.js`:
+   - checks `profile.version_code === workspace.version_code` (no literal constant);
+   - fixed RVAs/bytes for `GetProductMarketPriceWithSymbol` / `GetProductMarketPriceOnly`;
    - fixed obfuscated owner field name for `PackageUIBannerLoopScrollItem`;
    - `gachaTrade` guard regex;
    - event dummy filter RVA `0x4F8DDF4` + entry-byte guard + dummy event IDs `1038`/`1039`.
-4. `tools/build_profile13.js`: hardcoded 2.41.13 hashes, native guard anchors, network range and return sites.
-5. `tools/merge_apk_full.py`: hardcoded `official-2.41.13`, table staging paths.
-6. `tools/patch_manifest13.py`: hardcoded decoded manifest paths and exact Unity activity attributes.
+2. `bd2tool/registry.json`: script/field hooks and entry bytes for the new version.
+3. `tools/build_profile13.js`: legacy helper with hardcoded 2.41.13 hashes, native guard
+   anchors, network range and return sites (prefer `bd2 profile remap`).
+4. `tools/patch_manifest13.py`: paths from config, but still pinned to the exact Unity
+   activity attributes / decoded manifest structure (and named `patch_manifest13.py`).
 
 ## Hardening Completed in v2.41.13
 
@@ -75,7 +82,9 @@ Use `bd2tool` (CLI `py -X utf8 -m bd2tool ...` or MCP `bd2_*` tools; see `docs/T
    - event dummy filter RVA/bytes and dummy event IDs;
    - any `skipped stale UI callback` warnings.
 6. Re-export common and pack tables from the new APK; refresh embedded table staging.
-7. Update `client_version`, build paths/version constants, and `live_ops.json` schedule/hub overrides.
+7. Update `bd2tool/workspace*.json` (`game_version`, `version_code`, versioned paths) and
+   `live_ops.json` schedule/hub overrides (`prepare_py.py` derives `client_version` from
+   `game_version`; merge/build scripts read workspace paths).
 8. Bump `PYEMBED_VERSION`.
 9. Build, install with `-r`, verify save state preserved.
 10. Smoke test: login -> menu -> summon/gacha exchange -> shop purchase -> event tab -> event hub story/missions -> mail.

@@ -1,7 +1,68 @@
-# Patch official 2.41.13 decoded manifest to bootstrap-launcher layout (mirrors community manifest)
-import re, sys, io
-off = r"D:\bd2-re\official-2.41.13\dec_base\AndroidManifest.xml"
-comm = r"D:\bd2-re\apk\dec\AndroidManifest.xml"
+# Patch the decoded official manifest to bootstrap-launcher layout (mirrors community manifest).
+# Workspace paths come from BD2_BUILD_CONFIG (set by `bd2 build`/`bd2 base rebuild`) or the repo config.
+import io
+import json
+import os
+import re
+import sys
+
+
+def _deep_merge(base, override):
+    out = dict(base)
+    for k, v in (override or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config():
+    explicit = os.environ.get("BD2_BUILD_CONFIG")
+    if explicit:
+        with open(explicit, encoding="utf-8-sig") as f:
+            return json.load(f)
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.environ.get("BD2_REPO"),
+        os.path.join(here, ".."),
+        os.path.join(here, "..", ".."),
+        os.path.join(here, "..", "OneForAll-BD2"),
+        os.path.join(here, "..", "..", "OneForAll-BD2"),
+    ]
+    for cand in candidates:
+        if not cand:
+            continue
+        cand = os.path.abspath(cand)
+        cfg_dir = os.path.join(cand, "bd2tool")
+        default = os.path.join(cfg_dir, "workspace.default.json")
+        if not os.path.isfile(default):
+            continue
+        with open(default, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        local = os.path.join(cfg_dir, "workspace.local.json")
+        if os.path.isfile(local):
+            with open(local, encoding="utf-8-sig") as f:
+                data = _deep_merge(data, json.load(f))
+        paths = data.setdefault("paths", {})
+        for k in list(paths):
+            env_val = os.environ.get("BD2_PATH_" + k.upper())
+            if env_val:
+                paths[k] = env_val
+            v = paths[k]
+            if isinstance(v, str) and v and not os.path.isabs(v) and (os.sep in v or "/" in v):
+                paths[k] = os.path.normpath(os.path.join(cand, v.replace("\\", "/")))
+        return data
+    raise SystemExit("workspace config not found; run via `bd2 build` or set BD2_BUILD_CONFIG")
+
+
+if "--check-config" in sys.argv[1:]:
+    print(json.dumps(load_config(), indent=2))
+    sys.exit(0)
+
+P = load_config()["paths"]
+off = P["dec_base_manifest"]
+comm = P["community_manifest"]
 s = io.open(off, encoding="utf-8").read()
 c = io.open(comm, encoding="utf-8").read()
 

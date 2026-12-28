@@ -23,7 +23,12 @@ The build is **not fully self-contained in this repository**. Official game bina
 
 ## Expected Local Workspace
 
-The current scripts assume a workspace rooted at `D:\bd2-re`:
+Scripts resolve paths from `bd2tool/workspace.default.json` (repo-relative `..\...`
+paths resolved against the repo root) merged with `bd2tool/workspace.local.json` and
+`BD2_PATH_*` env overrides. `bd2 build` exports a secret-free resolved
+`build_dir/build-config.json` and passes it as `BD2_BUILD_CONFIG`; the Python/Node
+helper scripts also discover the repo config on their own (`--check-config` prints
+what they resolved). On this machine the workspace root is `D:\bd2-re`:
 
 ```text
 D:\bd2-re\
@@ -37,11 +42,15 @@ D:\bd2-re\
     gradle-env\                  # Gradle/JDK cache (not committed)
     pyembed\                     # Chaquopy Android project
     build13\                     # generated build workspace (not committed)
-    build_full.ps1
+    build_full.ps1               # thin wrapper around `bd2 build`
     make_patch13.js
+  OneForAll-BD2\                 # this repo (bd2tool/workspace*.json live here)
 ```
 
-These paths are hardcoded in the current scripts and are part of the version-update work list.
+To move the workspace, keep the directory layout and put the repo at
+`<workspace>\OneForAll-BD2` (or override individual keys with `BD2_PATH_<KEY>` /
+`workspace.local.json`). Only external host tools (`android_home`, `java_home`, etc.)
+may need explicit overrides.
 
 ## Standard Full Build (server + client patch)
 
@@ -53,15 +62,16 @@ $env:BD2_KEY_PASS = '<key password>'
 powershell -NoProfile -ExecutionPolicy Bypass -File D:\bd2-re\local-android\build_full.ps1
 ```
 
-This runs:
+`build_full.ps1` is a thin wrapper around `bd2 build` (same pipeline; credentials may
+also come from `workspace.local.json`). `bd2 build` runs:
 
-1. `node make_patch13.js http://127.0.0.1:15055 D:\bd2-re\local-android\build13`
-2. `python pyembed\prepare_py.py`
+1. `node make_patch13.js http://127.0.0.1:15055 <build_dir>`
+2. `prepare_py.py` (client version from workspace `game_version`)
 3. Gradle `assembleDebug` in `pyembed`
-4. `python tools\merge_apk_full.py build13\base-built.apk <pyembed-debug.apk> build13\merged-unsigned.apk`
+4. `merge_apk_full.py <base-built.apk> <pyembed-debug.apk> <merged-unsigned.apk>`
 5. `zipalign -p -f 4`
-6. `apksigner sign` with v2/v3
-7. `adb install -r`
+6. `apksigner sign` with v2/v3 (`--ks-pass env:BD2_KS_PASS`, `--key-pass env:BD2_KEY_PASS`)
+7. `adb install -r` (only with `--install`)
 
 Output:
 
@@ -101,13 +111,17 @@ This base step is currently manual and version-specific.
 ## Verification
 
 ```powershell
-# Offline profile validation against new dump/ELF
-node D:\bd2-re\tools\verify_profile13.js
+# Offline profile / guard / APK validation (preferred)
+bd2 preflight
+bd2 profile verify
+bd2 apk verify
 
-# APK manifest/hash/entry validation
-python D:\bd2-re\tools\verify_apk13.py
+# Tooling regression tests (no proprietary artifacts/network)
+py -X utf8 -m unittest discover -s tests -v
 
-# On-device crash monitor
+# On-device crash monitor (native Python; honors workspace config + BD2_SERIAL)
+bd2 monitor --minutes 9
+# legacy wrapper delegates to the same implementation:
 powershell -NoProfile -ExecutionPolicy Bypass -File D:\bd2-re\local-android\crash_monitor.ps1 -DurationMinutes 9
 ```
 
@@ -116,9 +130,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\bd2-re\local-android\cras
 Releases attach the signed APK to GitHub Releases; APKs are never committed.
 
 ```powershell
-Copy-Item D:\bd2-re\local-android\bd2-2.41.13-full.apk D:\bd2-re\releases\OneForAll-BD2-v2.41.13.apk
-gh release create v2.41.13 D:\bd2-re\releases\OneForAll-BD2-v2.41.13.apk `
-  --repo artixr1/OneForAll-BD2 `
-  --title "OneForAll BD2 v2.41.13" `
-  --notes-file docs\RELEASE_NOTES_v2.41.13.md
+bd2 release                      # dry-run: verify APK + checksum + upload plan
+bd2 release --publish --notes docs\RELEASE_NOTES_v2.41.13.md
 ```
+
+`--publish` creates or updates `v<version>`, uploads the APK directly to
+`uploads.github.com` (stdlib HTTP, no `gh release upload` timeout), verifies size/digest
+server-side, and skips the upload when the release already has a matching asset.

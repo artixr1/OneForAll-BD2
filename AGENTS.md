@@ -15,10 +15,12 @@ Two equivalent interfaces exist; both return JSON:
    (or `bd2.cmd <group> <cmd>` on Windows). Exit code is 0 when `ok` is true, else 1.
 
 The tool lives in `bd2tool/` and loads its workspace paths from
-`bd2tool/workspace.default.json`, optionally overridden by `bd2tool/workspace.local.json`
-(gitignored; may contain signing passwords) and `BD2_*` environment variables.
+`bd2tool/workspace.default.json` (repo-relative `..\...` paths, resolved against the repo
+root), optionally overridden by `bd2tool/workspace.local.json` (gitignored; may contain
+signing passwords) and `BD2_*` environment variables (`BD2_SERIAL`, `BD2_KS_PASS`,
+`BD2_KEY_PASS`, `BD2_KEY_ALIAS`, `BD2_PATH_<UPPER_PATH_KEY>`).
 
-Workspace root is `D:\bd2-re`; repo is `D:\bd2-re\OneForAll-BD2`.
+Workspace root is `D:\bd2-re` (the repo's parent on this machine); repo is `D:\bd2-re\OneForAll-BD2`.
 Current configured game version: **2.41.13** (`version_code` 241013).
 
 ## Golden rules
@@ -72,8 +74,16 @@ Current configured game version: **2.41.13** (`version_code` 241013).
 - **Core:** `env`, `doctor`, `logs`, `guide`, `docs list|search`, `hooks list|show|verify`
 - **Update:** `preflight`, `profile verify`, `profile remap --out ...`, `tables status|diff|stage`, `base check|rebuild`
 - **Build/release:** `apk verify`, `build [--dry-run] [--skip-py-build] [--install]`, `install [--launch]`, `release [--publish]`
+  - `build` writes a secret-free resolved `build-config.json` into `build_dir` and passes it as
+    `BD2_BUILD_CONFIG` to `make_patch13.js`, `prepare_py.py`, `merge_apk_full.py`, `patch_manifest13.py`;
+    no host paths or game version are hardcoded in those scripts anymore.
+  - `release --publish` creates or updates the release and uploads directly via stdlib HTTP
+    (digest/size verified; replacements are uploaded under a temp name before the swap;
+    matching assets are skipped). `gh`/`BD2_*` tokens are never printed.
 - **Dev:** `dis`, `dump search`, `xref`, `server check`, `live-ops validate`, `save inspect|query|backup|restore`
-- **Device/test:** `rpc probe`, `smoke`, `monitor`, `ui size|shot|tap|swipe|key|launch`
+- **Device/test:** `rpc probe`, `smoke`, `monitor` (native Python logcat/dropbox/PID watcher honoring
+  workspace config + `BD2_SERIAL`), `ui size|shot|tap|swipe|key|launch`
+- **Tests:** `py -X utf8 -m unittest discover -s tests -v` (stdlib only, no proprietary artifacts/network)
 
 `bd2 build` and `bd2 release` are **dry-run by default in MCP** (`dry_run=true` / `publish=false`).
 The CLI performs the real action unless `--dry-run` is passed.
@@ -96,12 +106,16 @@ Read `docs/UPDATE_COMPATIBILITY.md` for the full checklist. Short version:
    using `registry.json` output from the remap report + `bd2 hooks verify`.
 6. `bd2 tables diff --old <old export> --new <new export> --count-rows`; refresh embedded
    tables with `bd2 tables stage --apply`.
-7. Rebuild base APK: `bd2 base rebuild --apply` then `bd2 base check`.
-8. Update version constants (`prepare_py.py`, `merge_apk_full.py`, `patch_manifest13.py`,
-   workspace config, `registry.json`), bump `PYEMBED_VERSION`.
-9. `bd2 build` (dry-run first), `bd2 apk verify`, `bd2 install --launch`.
+7. Rebuild base APK: `bd2 base rebuild --apply` then `bd2 base check` (uses the new
+   workspace config; `patch_manifest13.py` reads paths from `BD2_BUILD_CONFIG`/workspace config).
+8. Update `bd2tool/workspace*.json` (`game_version`, `version_code`, versioned paths) and
+   `bd2tool/registry.json`; bump `PYEMBED_VERSION` when server bundle content changes.
+   `prepare_py.py` sources `market.client_version` from `game_version`; build/merge/manifest
+   scripts read paths from the resolved config.
+9. `bd2 build --dry-run` then `bd2 build`, `bd2 apk verify`, `bd2 install --launch`.
 10. `bd2 smoke`, manual UI checks from `docs/PLAYBOOKS.md`, `bd2 monitor --minutes 9`.
-11. `bd2 release` (check checksum) then `bd2 release --publish`.
+11. `bd2 release` (check checksum) then `bd2 release --publish` (creates or updates the release,
+    direct digest-verified upload, skips if the asset already matches).
 
 ## Modding workflow
 
@@ -120,12 +134,14 @@ Read `docs/UPDATE_COMPATIBILITY.md` for the full checklist. Short version:
 
 ## Repo layout
 
-- `patcher/` build script, Frida script patcher (`make_patch13.js`), crash monitor
+- `patcher/` build/patch generator (`make_patch13.js`), `build_full.ps1` wrapper for `bd2 build`,
+  legacy `crash_monitor.ps1` wrapper for `bd2 monitor`
 - `pyembed/` Chaquopy Android project, bootstrap, lazy table extraction
 - `server/` tracked copy of embedded BD2SelfHost Python server
-- `tools/` legacy profile/APK helpers (JS/Python)
-- `bd2tool/` unified agent CLI + MCP server + hook registry + workspace config
-- `docs/` architecture, building, update compatibility, tooling, playbooks, TODO
+- `tools/` legacy profile/APK helpers (JS/Python) + optional Blood pilot (`tools/blood/bd2guard`)
+- `bd2tool/` unified agent CLI + MCP server + hook registry + workspace config + native monitor
+- `tests/` stdlib unittest regression tests (`py -X utf8 -m unittest discover -s tests -v`)
+- `docs/` architecture, building, update compatibility, tooling, playbooks, audit, TODO
 
 ## Known gotchas
 
@@ -143,6 +159,14 @@ Read `docs/UPDATE_COMPATIBILITY.md` for the full checklist. Short version:
 - `bd2 doctor` expects the phone to be connected; `doctor` returns `fail` with helpful
   issues when adb sees no device.
 - PowerShell redirection `>` writes UTF-16; when parsing tool output in scripts, pipe
-  through `Out-String | ConvertFrom-Json` or read UTF-16 explicitly.
-- `build_full.ps1` (local copy) may exit 1 after a successful `adb install`; verify via
-  `dumpsys package` / `bd2 doctor`. The repo copy requires `BD2_KS_PASS` / `BD2_KEY_PASS`.
+  through `Out-String | ConvertFrom-Json` or read UTF-16 explicitly. Prefer `bd2` CLI JSON
+  from scripts; the native monitor and `bd2 build` no longer depend on PowerShell.
+- `build_full.ps1` and `crash_monitor.ps1` are thin wrappers over `bd2 build` / `bd2 monitor`;
+  all paths come from `bd2tool/workspace*.json` + env overrides.
+- Signing uses `apksigner --ks-pass env:BD2_KS_PASS --key-pass env:BD2_KEY_PASS`; secrets are
+  not put on the process command line and `build-config.json` contains no secrets.
+- `bd2 release --publish` uses direct streaming upload (stdlib `http.client`) with server-side
+  digest/size verification; `gh release upload --clobber` is unreliable for the ~544 MB APK.
+  Re-running publish skips an already-matching asset, so it is safe to retry.
+- `bd2 monitor` is native Python (`bd2tool/monitor.py`); validates on live device by checking
+  `monitor_engine: "python"` and `recent_exits` in its JSON output.

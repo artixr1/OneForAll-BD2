@@ -28,7 +28,7 @@ OneForAll BD2 embeds a full Python BD2SelfHost server inside the official Brown 
 - Local price stubs for the in-game shop UI.
 - Asynchronous local-purchase completion on the Unity main thread (fixes prestige ticket purchase crash).
 - Dummy event-mission rows filtered from EventUI (fixes magenta "dummy background" banners while keeping hub schedules intact).
-- Crash monitor with logcat + dropbox watcher (`patcher/crash_monitor.ps1`).
+- Crash monitor with logcat + dropbox + PID watcher (`bd2 monitor`, native Python; honors workspace config).
 - Save state persists across APK updates signed with the same key.
 
 ## Installation
@@ -73,11 +73,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full component and data
 | Path | Purpose |
 | --- | --- |
 | `bd2tool/` | Unified agent CLI + MCP server, hook registry, workspace config |
-| `patcher/` | APK build orchestration, Frida/IL2CPP patch generation, crash monitor |
+| `patcher/` | APK build wrapper, Frida/IL2CPP patch generation, legacy crash-monitor wrapper |
 | `pyembed/` | Chaquopy project, Python bootstrap, local gateway shim, lazy table extraction |
 | `server/` | Embedded BD2SelfHost Python server source, config, schemas, templates |
-| `tools/` | Profile alignment/verification and APK merge helpers |
-| `docs/` | Architecture, build, update compatibility, tooling, playbooks, roadmap |
+| `tools/` | Profile alignment/verification, APK merge helpers, optional Blood pilot (`tools/blood/bd2guard`) |
+| `tests/` | Stdlib regression tests (`py -X utf8 -m unittest discover -s tests -v`) |
+| `docs/` | Architecture, build, update compatibility, tooling, playbooks, audit, roadmap |
 | `AGENTS.md` | Agent-facing guide: command map, symptom→playbook routing, workflows |
 
 ## Unified Agent Tooling

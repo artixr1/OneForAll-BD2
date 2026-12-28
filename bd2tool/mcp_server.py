@@ -67,12 +67,12 @@ def build_tools() -> list[dict]:
     add("bd2_base_check", "Check base-built APK against official base (dex/entry/manifest).", {"apk": _s("base-built apk path")})
     add("bd2_base_rebuild", "Decode official base, patch manifest, rebuild base-built APK (apply=false dry-run).", {"apply": _b("actually run apktool steps")})
     add("bd2_apk_verify", "Verify final APK manifest hashes, libs, metadata, script config/guards.", {"apk": _s("apk path")})
-    add("bd2_build", "Run full build pipeline (make_patch, pyembed gradle, merge, zipalign, sign). dry_run defaults to true.",
+    add("bd2_build", "Run full build pipeline (make_patch, pyembed gradle, merge, zipalign, sign) using workspace config (BD2_BUILD_CONFIG). dry_run defaults to true.",
         {"base_url": _s("server base url"), "out": _s("output apk path"), "skip_py_build": _b("skip prepare_py + gradle"), "install": _b("adb install -r after build"),
          "dry_run": _b("default true; set false to actually build")})
     add("bd2_install", "Install an APK via adb install -r (optionally launch).",
         {"apk": _s("apk path"), "launch": _b("launch after install")})
-    add("bd2_release", "Verify APK, checksum, and (with publish=true) tag + GitHub release. publish defaults to false.",
+    add("bd2_release", "Verify APK, checksum, and (with publish=true) create/update GitHub release via verified direct upload (skips matching asset). publish defaults to false.",
         {"tag": _s("release tag e.g. v2.41.13"), "apk": _s("apk path"), "notes": _s("release notes markdown path"), "title": _s("release title"),
          "repo": _s("owner/name"), "publish": _b("default false; set true to upload")})
     add("bd2_dis", "Disassemble ARM64 at an RVA or by method name (profile key, dump method, class filter).",
@@ -91,7 +91,7 @@ def build_tools() -> list[dict]:
         {"backup": _s("backup path"), "db": _s("db path")}, ["backup"])
     add("bd2_rpc_probe", "Probe app loopback HTTP/gateway via adb forward (diagnostic only).",
         {"path": _s("HTTP path e.g. /"), "port": _i("http port"), "timeout": {"type": "number", "description": "seconds"}})
-    add("bd2_monitor", "Run crash monitor (logcat+dropbox) for N minutes and summarize hard events.", {"minutes": _i("duration minutes (default 9)")})
+    add("bd2_monitor", "Run native Python crash monitor (logcat+dropbox+PID, honors workspace config/serial) for N minutes and summarize hard events.", {"minutes": _i("duration minutes (default 9)")})
     add("bd2_smoke", "Automated smoke test: package/version, launch, loopback ports, log assertions.",
         {"launch": _b("launch app if not running (default true)"), "wait": _i("startup wait seconds"), "monitor_seconds": _i("optional monitor run")})
     add("bd2_ui_size", "Device screen size/density.")

@@ -274,7 +274,11 @@ bd2 release --publish --notes docs\RELEASE_NOTES_vX.md
 ```
 
 Signing credentials come from `BD2_KS_PASS` / `BD2_KEY_PASS` env vars or
-`bd2tool/workspace.local.json` (`settings.ks_pass`, `settings.key_pass`). `release
---publish` refuses to upload if `bd2 apk verify` fails; it copies the APK to
-`D:\bd2-re\releases\OneForAll-BD2-<tag>.apk`, creates the GitHub release, and fetches
-the release JSON to confirm the asset/digest.
+`bd2tool/workspace.local.json` (`settings.ks_pass`, `settings.key_pass`); `bd2 build`
+writes a secret-free `build-config.json` into `build_dir` for the helper scripts.
+`bd2 monitor` is a native Python watcher that honors workspace config/serial (no
+PowerShell needed). `release --publish` refuses to upload if `bd2 apk verify` fails;
+it copies the APK to `D:\bd2-re\releases\OneForAll-BD2-<tag>.apk`, creates or updates
+the GitHub release, uploads directly to `uploads.github.com`, and verifies size + SHA-256
+digest server-side. Re-running `--publish` is safe: a matching asset is skipped, and a
+replacement is uploaded under a temporary name before the old asset is removed.

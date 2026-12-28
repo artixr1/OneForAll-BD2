@@ -10,12 +10,29 @@ import zipfile
 from pathlib import Path
 
 from .config import Config, REPO_ROOT
+from .github_release import publish_release
+from .monitor import run_monitor
 from .util import Adb, human_mb, read_json, run, sha256_bytes, sha256_file, write_json
 
 
 def _tail(text: str, n: int = 2500) -> str:
     text = text or ""
     return text[-n:]
+
+
+def _write_build_config(cfg: Config, directory: str) -> str:
+    """Write resolved, secret-free workspace config JSON for child build scripts."""
+    path = Path(directory) / "build-config.json"
+    write_json(path, cfg.build_export())
+    return str(path)
+
+
+def _redact_env(env: dict | None) -> dict:
+    out = {}
+    for k, v in (env or {}).items():
+        secret = any(tok in str(k).upper() for tok in ("PASS", "TOKEN", "SECRET"))
+        out[k] = "***" if secret else v
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -219,9 +236,10 @@ def cmd_base_rebuild(cfg: Config, apply: bool = False) -> dict:
     if not apply:
         return {"ok": True, "dry_run": True, "steps": steps,
                 "note": "Uses workspace apktool + patch_manifest13.py; version-specific manifest patch. Verify with `bd2 base check` afterwards."}
+    build_config = _write_build_config(cfg, cfg.path("build_dir"))
     results = []
     for s in steps:
-        res = run(s["cmd"], timeout=600)
+        res = run(s["cmd"], timeout=600, env={"BD2_BUILD_CONFIG": build_config})
         results.append({"name": s["name"], "rc": res.get("rc"), "ok": res.get("ok"),
                         "stdout": _tail(res.get("stdout", ""), 1200), "stderr": _tail(res.get("stderr", ""), 1200)})
         if not res.get("ok"):
@@ -268,10 +286,6 @@ def verify_apk(cfg: Config, apk_path: str | None = None) -> dict:
                 got = sha_zip(z, n)
                 lib_sha[e["name"]] = got
                 ok = got == e["sha256"]
-                if e["name"] == "libbd2patch.script.so":
-                    ok = True  # manifest hash is finalized after script write; checked against script file below separately
-                    # manifest may hold final hash; check both ways
-                    ok = got == e["sha256"]
                 libs.append({"name": e["name"], "ok": ok, **({} if ok else {"expected": e["sha256"], "actual": got})})
             out["library_files"] = libs
             meta_ok = sha_zip(z, "assets/bin/Data/Managed/Metadata/global-metadata.dat") == m.get("metadata_sha256")
@@ -328,7 +342,9 @@ def cmd_build(cfg: Config, base_url: str | None = None, out_apk: str | None = No
     rt_py = cfg.path("runtime_python")
     java_home = cfg.path("java_home")
     env_gradle = {"JAVA_HOME": java_home, "ANDROID_HOME": cfg.path("android_home"), "ANDROID_SDK_ROOT": cfg.path("android_home")}
-    env_sign = {"JAVA_HOME": java_home}
+    env_sign = {"JAVA_HOME": java_home, "BD2_KS_PASS": str(cfg.setting("ks_pass") or ""),
+                "BD2_KEY_PASS": str(cfg.setting("key_pass") or "")}
+    build_config = os.path.join(build_dir, "build-config.json")
 
     steps = [
         {"name": "make_patch", "cmd": [cfg.path("node"), cfg.path("make_patch"), base_url, build_dir], "cwd": None, "env": None},
@@ -346,8 +362,7 @@ def cmd_build(cfg: Config, base_url: str | None = None, out_apk: str | None = No
                                      os.path.join(build_dir, "merged-aligned.apk")], "cwd": None, "env": None},
         {"name": "sign", "cmd": [cfg.path("apksigner"), "sign", "--ks", cfg.path("keystore"),
                                  "--ks-key-alias", str(cfg.setting("key_alias", "bd2local")),
-                                 "--ks-pass", "pass:" + str(cfg.setting("ks_pass") or ""),
-                                 "--key-pass", "pass:" + str(cfg.setting("key_pass") or ""),
+                                 "--ks-pass", "env:BD2_KS_PASS", "--key-pass", "env:BD2_KEY_PASS",
                                  "--v1-signing-enabled", "false", "--v2-signing-enabled", "true", "--v3-signing-enabled", "true",
                                  "--out", out_apk, os.path.join(build_dir, "merged-aligned.apk")], "cwd": None, "env": env_sign},
     ]
@@ -358,27 +373,32 @@ def cmd_build(cfg: Config, base_url: str | None = None, out_apk: str | None = No
     for key in ("make_patch", "merge_apk", "base_built_apk", "zipalign", "apksigner", "keystore", "gradle"):
         if not os.path.exists(cfg.path(key)):
             missing.append(f"{key}={cfg.path(key)}")
-    if not os.path.exists(cfg.path("pyembed_apk")) and not skip_py_build:
-        # pyembed apk is produced by gradle; not a blocker before running
-        pass
+    if not skip_py_build:
+        for key in ("prepare_py", "pyembed_project"):
+            if not os.path.exists(cfg.path(key)):
+                missing.append(f"{key}={cfg.path(key)}")
     if not cfg.setting("ks_pass") or not cfg.setting("key_pass"):
         missing.append("signing credentials (set BD2_KS_PASS/BD2_KEY_PASS or settings in bd2tool/workspace.local.json)")
     if missing:
         return {"ok": False, "error": "build prerequisites missing", "missing": missing}
     if dry_run:
         return {
-            "ok": True, "dry_run": True, "base_url": base_url, "out_apk": out_apk,
-            "steps": [{"name": s["name"], "cmd": [c if "pass:" not in str(c) else "pass:***" for c in s["cmd"]], "cwd": s["cwd"]} for s in steps],
+            "ok": True, "dry_run": True, "base_url": base_url, "out_apk": out_apk, "build_config": build_config,
+            "steps": [{"name": s["name"], "cmd": s["cmd"], "cwd": s["cwd"],
+                       "env": _redact_env({"BD2_BUILD_CONFIG": build_config, **(s["env"] or {})})} for s in steps],
         }
+    write_json(build_config, cfg.build_export())
     results = []
     t0 = time.time()
     for s in steps:
-        res = run(s["cmd"], timeout=step_timeout, cwd=s["cwd"], env=s["env"])
+        step_env = {"BD2_BUILD_CONFIG": build_config, **(s["env"] or {})}
+        res = run(s["cmd"], timeout=step_timeout, cwd=s["cwd"], env=step_env)
         results.append({"name": s["name"], "ok": res.get("ok"), "rc": res.get("rc"), "duration_ms": res.get("duration_ms"),
                         "stdout": _tail(res.get("stdout", "")), "stderr": _tail(res.get("stderr", ""))})
         if not res.get("ok"):
             return {"ok": False, "failed_step": s["name"], "steps": results, "total_ms": int((time.time() - t0) * 1000)}
-    out = {"ok": True, "steps": results, "out_apk": out_apk, "total_ms": int((time.time() - t0) * 1000)}
+    out = {"ok": True, "steps": results, "out_apk": out_apk, "build_config": build_config,
+           "total_ms": int((time.time() - t0) * 1000)}
     if os.path.exists(out_apk):
         out["apk_bytes"] = os.path.getsize(out_apk)
         out["apk_sha256"] = sha256_file(out_apk)
@@ -442,6 +462,7 @@ def cmd_release(cfg: Config, tag: str | None = None, apk_path: str | None = None
     asset = release_dir / f"OneForAll-BD2-{tag}.apk"
     repo = repo or _repo_slug(cfg)
     notes_generated = False
+    notes_text = ""
     if not os.path.exists(notes):
         notes_generated = True
         if not publish:
@@ -449,6 +470,8 @@ def cmd_release(cfg: Config, tag: str | None = None, apk_path: str | None = None
                           f"- File: `{asset.name}`\n- Size: {os.path.getsize(apk)} bytes\n- SHA-256: `{verify['sha256']}`\n")
         else:
             return {"ok": False, "error": f"release notes not found: {notes}", "hint": "Create the notes file or pass --notes."}
+    else:
+        notes_text = Path(notes).read_text(encoding="utf-8-sig")
     out: dict = {
         "ok": True, "dry_run": not publish, "tag": tag, "title": title, "repo": repo, "apk": apk,
         "asset": str(asset), "bytes": os.path.getsize(apk), "sha256": verify["sha256"],
@@ -457,65 +480,43 @@ def cmd_release(cfg: Config, tag: str | None = None, apk_path: str | None = None
     if not publish:
         out["planned"] = {
             "copy": [apk, str(asset)],
-            "gh": ["gh", "release", "create", tag, str(asset), "--repo", repo or "<owner/repo>", "--title", title,
-                   "--notes-file", notes, "--target", "main"],
+            "upload": "direct streaming upload to uploads.github.com (create or update release, "
+                      "digest verified; replacement uploaded under temp name first)",
+            "api": [f"GET /repos/{repo or '<owner/repo>'}/releases/tags/{tag}",
+                    "POST .../releases if missing",
+                    f"POST https://uploads.github.com/repos/{repo or '<owner/repo>'}/releases/<id>/assets?name={asset.name}"],
         }
-        out["hint"] = "Pass --publish to copy the APK to releases/ and create the GitHub release."
+        out["hint"] = ("Pass --publish to copy the APK to releases/ and create/update the GitHub release "
+                       "with a verified direct upload.")
         return out
     if not repo:
         return {"ok": False, "error": "cannot determine GitHub repo from git remote; pass --repo owner/name"}
     release_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(apk, asset)
+    if os.path.abspath(apk) != os.path.abspath(asset):
+        shutil.copy2(apk, asset)
     out["asset_sha256"] = sha256_file(asset)
-    gh = shutil.which("gh") or "gh"
-    res = run([gh, "release", "create", tag, str(asset), "--repo", repo, "--title", title, "--notes-file", notes, "--target", "main"],
-              timeout=1800)
-    out["gh"] = {"ok": bool(res.get("ok")), "rc": res.get("rc"), "stdout": _tail(res.get("stdout", ""), 1500),
-                 "stderr": _tail(res.get("stderr", ""), 1500)}
-    out["ok"] = bool(res.get("ok"))
-    if out["ok"]:
-        view = run([gh, "release", "view", tag, "--repo", repo, "--json", "url,tagName,isDraft,isPrerelease,assets"], timeout=60)
-        if view.get("ok"):
-            try:
-                out["release"] = json.loads(view.get("stdout", "{}"))
-            except Exception:  # noqa: BLE001
-                out["release_raw"] = view.get("stdout", "")
+    upload_timeout = int(cfg.setting("release_upload_timeout", 600) or 600)
+    pub = publish_release(repo=repo, tag=tag, title=title, notes_text=notes_text, apk_path=str(asset),
+                          sha256=out["asset_sha256"], token=None, upload_timeout=max(60, upload_timeout))
+    out["publish"] = pub
+    out["ok"] = bool(pub.get("ok"))
+    if not out["ok"]:
+        out["error"] = pub.get("error") or "release publish failed"
+        out["hint"] = ("Release state is reported in `publish` (e.g. release_id / new_asset_id). "
+                       "Re-run `bd2 release --publish` to retry; existing matching assets are skipped.")
+    else:
+        out["upload"] = pub.get("upload")
+        out["release_url"] = pub.get("release_url")
+        out["release_asset"] = pub.get("asset")
     return out
 
 
 # --------------------------------------------------------------------------
 # Crash monitor
 # --------------------------------------------------------------------------
-HARD_PATTERNS = r"FATAL EXCEPTION|Abort message|signal \d+ \(SIG|Assert&Exception|python\.stderr|Traceback|WIN DEATH|has died|ANR in com\.neowizgames|APP PID CHANGED|DROPBOX .*browndust2|APP PROCESS GONE"
-
-
 def cmd_monitor(cfg: Config, minutes: int = 9, extra_args: list[str] | None = None) -> dict:
-    script = cfg.path("crash_monitor")
-    events_file = cfg.path("crash_events")
-    if not os.path.exists(script):
-        return {"ok": False, "error": f"crash monitor script not found: {script}"}
-    before_lines = 0
-    if os.path.exists(events_file):
-        with open(events_file, "rb") as f:
-            before_lines = sum(1 for _ in f)
-    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-DurationMinutes", str(minutes)]
-    if extra_args:
-        cmd += extra_args
-    res = run(cmd, timeout=minutes * 60 + 90)
-    new_lines = []
-    if os.path.exists(events_file):
-        with open(events_file, encoding="utf-8-sig", errors="replace") as f:
-            lines = f.read().splitlines()
-        new_lines = lines[before_lines:]
-    import re as _re
-    hard = [ln for ln in new_lines if _re.search(HARD_PATTERNS, ln)]
-    exits = Adb(cfg).exit_info(cfg.package(), limit=5) if "adb" in cfg.data.get("paths", {}) else []
-    return {
-        "ok": bool(res.get("ok")) and not hard,
-        "duration_minutes": minutes, "rc": res.get("rc"),
-        "hard_event_count": len(hard), "hard_events": hard[:30],
-        "event_lines": len(new_lines), "events": new_lines[-80:],
-        "stdout": _tail(res.get("stdout", ""), 1500), "stderr": _tail(res.get("stderr", ""), 1500),
-        "events_file": events_file,
-        "recent_exits": exits,
-    }
+    res = run_monitor(cfg, minutes=minutes)
+    out = dict(res)
+    out.setdefault("stdout", "")
+    out.setdefault("stderr", "")
+    return out

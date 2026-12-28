@@ -1,19 +1,67 @@
-// Build patched Frida script + manifest for BD2 2.41.13 official package
+// Build patched Frida script + manifest for the official BD2 package.
 // usage: node make_patch13.js <baseUrl> <outDir>
+// Workspace paths/version come from BD2_BUILD_CONFIG (set by `bd2 build`) or the repo's
+// bd2tool/workspace.default.json (+ workspace.local.json + BD2_PATH_* env overrides).
 const fs = require("fs"), crypto = require("crypto"), path = require("path");
 const url = process.argv[2];
 const outDir = process.argv[3];
 if (!url || !outDir) { console.error("usage: node make_patch13.js <baseUrl> <outDir>"); process.exit(1); }
 if (!/^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?$/.test(url)) { console.error("base url must be scheme://host[:port] with no path/trailing slash"); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
-const manifestPath = "D:/bd2-re/apk/x/assets/bd2patch/manifest.json";
-const scriptPath = "D:/bd2-re/apk/x/lib/arm64-v8a/libbd2patch.script.so";
-const profile13Path = "D:/bd2-re/local-android/build13/profile13.json";
+
+function loadWorkspaceConfig() {
+  const explicit = process.env.BD2_BUILD_CONFIG;
+  if (explicit) return JSON.parse(fs.readFileSync(explicit, "utf8"));
+  const here = __dirname;
+  const candidates = [
+    process.env.BD2_REPO,
+    path.join(here, ".."),
+    path.join(here, "..", "OneForAll-BD2"),
+    path.join(here, "..", "..", "OneForAll-BD2"),
+  ].filter(Boolean);
+  const merge = (base, over) => {
+    const out = { ...base };
+    for (const [k, v] of Object.entries(over || {})) {
+      const bothObjects = v && typeof v === "object" && !Array.isArray(v) && out[k] && typeof out[k] === "object" && !Array.isArray(out[k]);
+      out[k] = bothObjects ? merge(out[k], v) : v;
+    }
+    return out;
+  };
+  for (const c of candidates) {
+    const dir = path.join(c, "bd2tool");
+    const def = path.join(dir, "workspace.default.json");
+    if (!fs.existsSync(def)) continue;
+    let data = JSON.parse(fs.readFileSync(def, "utf8"));
+    const loc = path.join(dir, "workspace.local.json");
+    if (fs.existsSync(loc)) data = merge(data, JSON.parse(fs.readFileSync(loc, "utf8")));
+    data.paths = data.paths || {};
+    for (const k of Object.keys(data.paths)) {
+      const ev = process.env["BD2_PATH_" + k.toUpperCase()];
+      if (ev) data.paths[k] = ev;
+      const v = data.paths[k];
+      if (typeof v === "string" && v && !path.isAbsolute(v) && /[\\/]/.test(v)) {
+        data.paths[k] = path.resolve(c, v.replace(/\\/g, "/"));
+      }
+    }
+    data.settings = data.settings || {};
+    if (process.env.BD2_KEY_ALIAS) data.settings.key_alias = process.env.BD2_KEY_ALIAS;
+    return data;
+  }
+  throw new Error("workspace config not found; run via `bd2 build` or set BD2_BUILD_CONFIG");
+}
+
+const ws = loadWorkspaceConfig();
+const P = ws.paths;
+const manifestPath = P.manifest_base;
+const scriptPath = P.script_base;
+const profilePath = P.profile;
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
-const profile = JSON.parse(fs.readFileSync(profile13Path, "utf8"));
+const profile = JSON.parse(fs.readFileSync(profilePath, "utf8"));
 const dropFeatures = new Set(["web-login", "auto-login"]);
 profile.required_features = profile.required_features.filter(f => !dropFeatures.has(f));
-if (profile.package !== "com.neowizgames.game.browndust2" || profile.version_code !== 241013) throw new Error("unexpected profile package/version");
+if (profile.package !== ws.package || profile.version_code !== ws.version_code) {
+  throw new Error("unexpected profile package/version: " + profile.package + " vc=" + profile.version_code + " (expected " + ws.package + " vc=" + ws.version_code + ")");
+}
 // 2.41.13: local-purchases UI calls PlatformManager.GetProductMarketPriceWithSymbol; when the
 // Play Billing ProductData is absent its dictionary lookup crashes with SIGSEGV. Stub the
 // price string for local play. (RVAs/bytes verified against official 2.41.13 libil2cpp.so.)
@@ -45,11 +93,11 @@ for (const e of libEntries) {
 if (!libEntries.find(e => e.name === "libil2cpp.so") || !libEntries.find(e => e.name === "libbd2patch.script.so") || libEntries.length !== 4) throw new Error("unexpected library_files layout");
 // verify known files against manifest hashes
 const checkFile = (p, expected, label) => { const h = sha(fs.readFileSync(p)); if (h !== expected) throw new Error(label + " sha mismatch: " + h + " vs " + expected); };
-checkFile("D:/bd2-re/apk/x/lib/arm64-v8a/libbd2patch.so", libEntries.find(e => e.name === "libbd2patch.so").sha256, "libbd2patch.so");
-checkFile("D:/bd2-re/apk/x/lib/arm64-v8a/libbd2patch.config.so", libEntries.find(e => e.name === "libbd2patch.config.so").sha256, "libbd2patch.config.so");
-manifest.bootstrap_dex.sha256 = sha(fs.readFileSync("D:/bd2-re/apk/x/classes4.dex"));
-checkFile("D:/bd2-re/official-2.41.13/x/libs/lib/arm64-v8a/libil2cpp.so", profile.native_sha256, "libil2cpp.so");
-checkFile("D:/bd2-re/official-2.41.13/x/libs/assets/bin/Data/Managed/Metadata/global-metadata.dat", profile.metadata_sha256, "global-metadata.dat");
+checkFile(P.base_frida_lib, libEntries.find(e => e.name === "libbd2patch.so").sha256, "libbd2patch.so");
+checkFile(P.base_frida_config_lib, libEntries.find(e => e.name === "libbd2patch.config.so").sha256, "libbd2patch.config.so");
+manifest.bootstrap_dex.sha256 = sha(fs.readFileSync(P.base_frida_dex));
+checkFile(P.libil2cpp, profile.native_sha256, "libil2cpp.so");
+checkFile(P.global_metadata, profile.metadata_sha256, "global-metadata.dat");
 
 // ---- script ----
 let script = fs.readFileSync(scriptPath, "utf8");

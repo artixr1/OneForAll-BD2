@@ -12,6 +12,19 @@ REPO_ROOT = PKG_DIR.parent
 SECRET_KEYS = ("ks_pass", "key_pass", "password", "token")
 
 
+def resolve_config_path(val: str) -> str:
+    """Resolve repo-relative path values (e.g. '../adb/platform-tools/adb.exe').
+
+    Bare command names (e.g. 'node', 'py') are returned unchanged; absolute paths are
+    returned unchanged; relative paths containing a separator resolve against REPO_ROOT.
+    """
+    if not val:
+        return val
+    if os.path.isabs(val) or not (os.sep in val or "/" in val):
+        return val
+    return os.path.normpath(os.path.join(str(REPO_ROOT), val))
+
+
 def _deep_merge(base: dict, override: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in (override or {}).items():
@@ -48,6 +61,8 @@ class Config:
             settings["ks_pass"] = os.environ["BD2_KS_PASS"]
         if os.environ.get("BD2_KEY_PASS"):
             settings["key_pass"] = os.environ["BD2_KEY_PASS"]
+        if os.environ.get("BD2_KEY_ALIAS"):
+            settings["key_alias"] = os.environ["BD2_KEY_ALIAS"]
         # Optional generic path overrides: BD2_PATH_<UPPER_KEY>=...
         for k in list(paths.keys()):
             env_val = os.environ.get("BD2_PATH_" + k.upper())
@@ -69,7 +84,20 @@ class Config:
         val = self.data.get("paths", {}).get(key)
         if val is None:
             raise KeyError(f"unknown path key: {key}")
-        return str(val)
+        return resolve_config_path(str(val))
+
+    def build_export(self) -> dict:
+        """Resolved, secret-free config passed to build scripts (via BD2_BUILD_CONFIG)."""
+        return {
+            "package": self.package(),
+            "game_version": self.version(),
+            "version_code": self.version_code(),
+            "paths": {k: self.path(k) for k in sorted(self.data.get("paths", {}))},
+            "settings": {
+                k: v for k, v in self.data.get("settings", {}).items()
+                if not any(s in k.lower() for s in SECRET_KEYS)
+            },
+        }
 
     def p(self, key: str) -> Path:
         return Path(self.path(key))
